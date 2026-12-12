@@ -1,0 +1,62 @@
+"""Generate fictional fixtures locally; never use student files."""
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+import openpyxl
+import xlwt
+
+
+def make_inputs(folder: Path, *, blank_minutes=False, unknown=False, duplicate_id=False, numeric_date=False, formula=False):
+    folder.mkdir(parents=True, exist_ok=True)
+    book = xlwt.Workbook()
+    sheet = book.add_sheet("Attendance")
+    title = xlwt.easyxf("font: bold on, colour white; pattern: pattern solid, fore_colour dark_blue; align: horiz left;")
+    cell = xlwt.easyxf("borders: left thin, right thin, top thin, bottom thin; align: horiz center; pattern: pattern solid, fore_colour ice_blue;")
+    sheet.write_merge(0, 0, 0, 5, "Synthetic attendance — validation fixture", title)
+    sheet.row(0).height = 460
+    sheet.col(0).width = 4300
+    sheet.col(1).width = 8500
+    for col, day in [(2, "3/12"), (4, "10/12")]:
+        if numeric_date:
+            sheet.write(3, col, datetime(2026, 12, int(day.split('/')[0])), xlwt.easyxf(num_format_str="D/M"))
+        else:
+            sheet.write(3, col, day)
+        sheet.write(4, col, "Code", title)
+        sheet.write(4, col + 1, "Minutes", title)
+    sheet.write(4, 0, "Student ID", title)
+    sheet.write(4, 1, "Student Name", title)
+    names = ["Sample Student Alpha", "Nguyễn Văn Demo", "Sample Student Gamma", "Sample Student Delta", "Sample Student Epsilon"]
+    for index, name in enumerate(names):
+        row = index + 5
+        sheet.write(row, 0, 9000001 if duplicate_id else 9000001 + index, cell)
+        sheet.write(row, 1, name, cell)
+        for col in [2, 4]:
+            existing = index == 1 and col == 2
+            sheet.write(row, col, "?" if unknown and existing else ("Y" if existing else "--"), cell)
+            sheet.write(row, col+1, "" if blank_minutes else (180 if existing else "--"), cell)
+    extra = book.add_sheet("Reference")
+    extra.write(0, 0, "International text: Nguyễn · café · 日本語")
+    if formula:
+        extra.write(1, 0, xlwt.Formula("1+2"))
+    template = folder / "synthetic_template.xls"
+    book.save(str(template))
+    forms = openpyxl.Workbook()
+    responses = forms.active
+    responses.title = "Forms"
+    responses.append(["Email", "Start time", "Completion time"])
+    for student_id, day, hour, minute, second in [
+        (9000001, 3, 12, 50, 0),
+        (9000001, 3, 13, 12, 30),
+        (9000002, 3, 13, 30, 0),
+        (9000003, 3, 16, 0, 0),
+        (9000001, 10, 13, 5, 0),
+        (9999999, 3, 13, 0, 0),
+    ]:
+        completed = datetime(2026, 12, day, hour, minute, second)
+        responses.append([f"S{student_id}@rmit.edu.vn", completed, completed])
+    forms_path = folder / "synthetic_forms.xlsx"
+    forms.save(forms_path)
+    (folder / "synthetic_fixture.json").write_text(json.dumps({"synthetic_only": True, "fixture_version": 1}), encoding="utf-8")
+    return template, forms_path
