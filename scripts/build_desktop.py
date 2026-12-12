@@ -52,14 +52,11 @@ def collect_licenses():
     (folder / "dependencies.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     shutil.copyfile(ROOT / "LICENSE", folder / "AttendanceTransfer-MIT.txt")
     shutil.copyfile(ROOT / "docs/third-party.md", folder / "THIRD-PARTY-NOTICES.md")
-    # Python's runtime is also redistributed in the frozen application.
-    python_license = Path(sys.base_prefix) / "LICENSE.txt"
-    if not python_license.exists():
-        python_license = Path(sys.base_prefix) / "LICENSE"
-    if python_license.exists():
-        shutil.copyfile(python_license, folder / "Python-LICENSE.txt")
-    import PyInstaller
-    pyinstaller_license = Path(PyInstaller.__file__).parent / ".." / "PyInstaller-6.22.3.dist-info" / "licenses" / "COPYING.txt"
+    # The upstream CPython license is committed explicitly. An environment's
+    # top-level LICENSE may belong to its distributor or another installed tool.
+    python_license = folder / "Python-LICENSE.txt"
+    if "PYTHON SOFTWARE FOUNDATION LICENSE" not in python_license.read_text(encoding="utf-8"):
+        raise RuntimeError("Missing verified CPython/PSF license text.")
     for file in importlib.metadata.distribution("pyinstaller").files or []:
         if str(file).lower().endswith("copying.txt"):
             source = importlib.metadata.distribution("pyinstaller").locate_file(file)
