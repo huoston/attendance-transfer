@@ -58,6 +58,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Compress-Archive -Path distribution/AttendanceTransfer -DestinationPath distribution/AttendanceTransfer-2.0.1-Windows-x64.zip
+      - name: Validate test and packaged result bundles
+        run: |
+          python scripts/validate_result_bundle.py results/pytest
+          python scripts/validate_result_bundle.py results/packaged-smoke
       - name: Package macOS bundle preserving permissions
         if: runner.os == 'macOS'
         run: ditto -c -k --sequesterRsrc --keepParent 'distribution/Attendance Transfer.app' distribution/AttendanceTransfer-2.0.1-macOS-arm64.zip
@@ -86,3 +90,5 @@ jobs:
             results/packaged-smoke/summary.md
             results/packaged-smoke/metrics.json
             results/packaged-smoke/screenshots/*.png
+            results/packaged-smoke/output/*.xls
+            results/packaged-smoke/critical-output/*
