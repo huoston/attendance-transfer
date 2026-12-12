@@ -1,0 +1,13 @@
+# Excel compatibility and validation boundary
+
+Input must be genuine BIFF8 .xls, not renamed HTML, CSV, XML, or XLSX. The first worksheet has student IDs in column A and names in column B; dates are on row 4, Code/Minutes headers on row 5, and students from row 6. Duplicate normalized IDs and duplicate D/M dates are rejected. Unexpected populated footer rows are rejected, not guessed to be students.
+
+The Forms first sheet requires unique Email, Start time, and Completion time headers. Institution email IDs use digits with an optional S prefix at rmit.edu.vn. Native Excel timestamps and unambiguous ISO timestamps are accepted; locale-dependent date strings are rejected for explicit correction. Cross-day, reversed, timezone-aware, or missing timestamps are blocked. There is no fallback from Completion time to Start time.
+
+The writer preserves the entire compound file and changes supported existing BIFF cell records only. LABELSST and RK records of 10-byte payload, supported LABEL records, NUMBER minute cells, and MULRK minute members are supported. Empty/BLANK/MULBLANK attendance cells, formula targets, incompatible record sizes, and digitally signed workbooks are blocked. Do not manually alter a production template merely to bypass this safeguard; submit a de-identified structural example for a writer extension.
+
+xlwt/xlutils were evaluated as the legacy strategy and retained only for fixture generation/regression testing. Rebuilding a workbook with them cannot guarantee preservation of formulas, drawings, and arbitrary BIFF features. V2 therefore uses bounded raw-record edits and validates every byte against the expected patch. Independent xlrd rereading checks target values, all other cell values/types, sheet order/names, dimensions, merged cells, and XF indexes. Raw-byte preservation covers styles, fonts, widths, heights, formulas, borders, and other streams that are not fully represented by xlrd.
+
+Synthetic tests cover Vietnamese/Unicode names, merged cells, multiple sheets and dates, existing decisions, formulas outside targets, manual overrides, collision-safe repeated exports, changed inputs, and injected validation failure. No real official workbook was available in the authorized root. Institutional import acceptance, legacy Excel versions, protected templates, and unusual BIFF encodings are not certified. Safe rejection is expected when a target encoding is outside the tested subset.
+
+Output is published only after validation in a local NTFS/APFS folder. FAT/exFAT and some network/cloud folders do not support the required atomic links and may be rejected. Long paths depend on OS policy. The application never replaces a pre-existing filename.
