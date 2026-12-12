@@ -60,3 +60,14 @@ def make_inputs(folder: Path, *, blank_minutes=False, unknown=False, duplicate_i
     forms.save(forms_path)
     (folder / "synthetic_fixture.json").write_text(json.dumps({"synthetic_only": True, "fixture_version": 1}), encoding="utf-8")
     return template, forms_path
+
+
+def make_critical_inputs(folder: Path):
+    """Five students; 3/12 matches, 10/12 contains only an unknown ID."""
+    template, forms = make_inputs(folder)
+    book = openpyxl.load_workbook(forms)
+    for row in book.active.iter_rows(min_row=2):
+        if row[1].value.day == 10:
+            row[0].value = "S9999998@rmit.edu.vn"
+    book.save(forms)
+    return template, forms
