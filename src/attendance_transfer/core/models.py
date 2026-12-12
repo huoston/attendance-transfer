@@ -11,6 +11,8 @@ class ClassConfig:
     duration: int = 180
 
     def __post_init__(self):
+        if not isinstance(self.start, time) or self.start.tzinfo is not None or self.start.second or self.start.microsecond:
+            raise ValueError("Class start must be a local HH:MM time with no seconds or timezone.")
         if type(self.duration) is not int or not 1 <= self.duration <= 1440:
             raise ValueError("Class duration must be an integer from 1 to 1440 minutes.")
         if self.start.hour * 60 + self.start.minute + self.duration > 1440:
@@ -50,8 +52,9 @@ class Student:
 class Response:
     student_id: str
     started: datetime
-    completed: datetime
+    completed: datetime | None
     row: int
+    issue: str = ""
 
     @property
     def day(self) -> str:
@@ -68,13 +71,52 @@ class Template:
     years: dict[str, int] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class AnalysisContext:
+    """Immutable inputs/settings that produced the review, shared by all rows."""
+
+    template_hash: str
+    responses: tuple[Response, ...]
+    configs: tuple[tuple[str, ClassConfig], ...]
+    template_years: tuple[tuple[str, int], ...] = ()
+
+
+@dataclass(frozen=True)
+class DateEvidence:
+    day: str
+    total_students: int
+    received: int
+    matched_students: int
+    unknown_responses: int
+    duplicates: int
+    invalid_responses: int
+    existing_records: int
+    base_state: str
+    issues: tuple[str, ...] = ()
+
+    @property
+    def automatic_allowed(self) -> bool:
+        return self.base_state == "VALID"
+
+
+@dataclass(frozen=True)
+class DateAssessment:
+    evidence: DateEvidence
+    state: str
+    manual_changes: int
+    inferred_absences: int
+    undecided: int
+    eligible: bool
+    errors: tuple[str, ...]
+
+
 @dataclass
 class ReviewRow:
     student: Student
     day: str
     config: ClassConfig
     responses: list[Response]
-    automatic: Decision
+    automatic: Decision | None
     existing: tuple[object, object]
     final: Decision | None
     source: str = "Automatic"
@@ -82,6 +124,8 @@ class ReviewRow:
     reason: str = ""
     changed_at: str = ""
     selected_response: int = -1
+    analysis: AnalysisContext | None = None
+    manual_review: bool = False
 
     @property
     def key(self) -> tuple[str, str]:

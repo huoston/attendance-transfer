@@ -53,6 +53,11 @@ def cell_records(data: bytes) -> dict[tuple[int, int], tuple[int, int, bytes, in
                 raise ValueError("Malformed MULRK record.")
             for col in range(first_col, last_col + 1):
                 result[(row, col)] = offset, opcode, payload, 4 + 6 * (col - first_col)
+        elif opcode == 0x00BE and len(payload) >= 6:  # MULBLANK
+            row, first_col = struct.unpack_from("<HH", payload)
+            last_col = struct.unpack_from("<H", payload, len(payload) - 2)[0]
+            for col in range(first_col, last_col + 1):
+                result[(row, col)] = offset, opcode, payload, None
     return result
 
 
@@ -64,6 +69,8 @@ def patch_stream(original: bytes, changes: dict[tuple[int, int], str | int]) -> 
         if key not in cells:
             raise ValueError(f"Cell R{key[0]+1}C{key[1]+1} has no supported existing BIFF record. Blank cells cannot be safely expanded; use an institutional template with -- placeholders.")
         offset, opcode, payload, member = cells[key]
+        if opcode in {0x0201, 0x00BE}:
+            raise ValueError(f"Cell R{key[0]+1}C{key[1]+1} is a formatted blank (BLANK/MULBLANK). It cannot be expanded safely; this template is not supported for attendance edits.")
         if opcode == 0x00BD and isinstance(value, int):
             start = offset + 4 + member + 2
             patched[start:start+4] = struct.pack("<I", (value << 2) | 2)
@@ -101,3 +108,18 @@ def verify_stream(original: bytes, output: bytes, changes: dict) -> None:
     expected, _ = patch_stream(original, changes)
     if output != expected:
         raise ValueError("Post-export validation failed: unauthorized BIFF changes.")
+
+
+def preflight_template(template) -> dict[str, tuple[str, ...]]:
+    """Check target encodings without writing or reconstructing the workbook."""
+    _, data = workbook_stream(template.path)
+    result = {}
+    for day, columns in template.dates.items():
+        errors = []
+        samples = {(student.row, column): sample for student in template.students for column, sample in zip(columns, ("Y", 1))}
+        try:
+            patch_stream(data, samples)
+        except ValueError as error:
+            errors.append(str(error))
+        result[day] = tuple(errors)
+    return result

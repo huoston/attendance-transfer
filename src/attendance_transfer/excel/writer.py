@@ -12,11 +12,13 @@ import olefile
 import xlrd
 
 from ..core.models import ReviewRow, Template
+from ..core.eligibility import require_exportable
 from .biff import patch_stream, verify_stream, workbook_stream
-from .readers import sha256
+from .readers import read_forms, read_template, sha256
 
 
 def authorized_changes(template: Template, rows: list[ReviewRow], days: set[str]) -> dict:
+    require_exportable(template, rows, days)
     if not days or not days <= template.dates.keys():
         raise ValueError("Select at least one valid template date.")
     expected = {(student.student_id, day) for student in template.students for day in days}
@@ -84,7 +86,12 @@ def validate_output(template: Path, output: Path, changes: dict) -> dict:
 def export_attendance(template: Template, rows: list[ReviewRow], days: set[str], folder: Path, forms_path: Path, forms_hash: str, correction_report: bool = False) -> tuple[Path, dict]:
     if sha256(template.path) != template.sha256 or sha256(forms_path) != forms_hash:
         raise ValueError("An input file changed after analysis. Reimport it before exporting.")
+    if read_template(template.path) != template:
+        raise ValueError("Template structure differs from the analysis inputs. Reimport before exporting.")
     changes = authorized_changes(template, rows, days)
+    current_responses = tuple(read_forms(forms_path, strict=False))
+    if any(row.analysis is None or row.analysis.responses != current_responses for row in rows if row.day in days):
+        raise ValueError("Forms contents differ from the analysis inputs. Reanalyze before exporting.")
     stream_name, original_stream = workbook_stream(template.path)
     modified, _ = patch_stream(original_stream, changes)
     folder.mkdir(parents=True, exist_ok=True)
@@ -117,7 +124,7 @@ def export_attendance(template: Template, rows: list[ReviewRow], days: set[str],
         if correction_report:
             try:
                 write_corrections(published.with_suffix(".corrections.csv"), rows, days)
-            except OSError:
+            except (OSError, UnicodeError):
                 validation["report_warning"] = "Attendance exported successfully, but the optional correction report could not be saved."
         return published, validation
     finally:
@@ -133,4 +140,4 @@ def write_corrections(path: Path, rows: list[ReviewRow], days: set[str]):
         writer.writerow(["Date", "Student ID", "Automatic code", "Automatic minutes", "Existing code", "Existing minutes", "Final code", "Final minutes", "Reason", "Changed at"])
         for row in rows:
             if row.day in days and row.manual:
-                writer.writerow([safe(value) for value in (row.day, row.student.student_id, row.automatic.code, row.automatic.minutes, *row.existing, row.final.code, row.final.minutes, row.reason, row.changed_at)])
+                writer.writerow([safe(value) for value in (row.day, row.student.student_id, row.automatic.code if row.automatic else "", row.automatic.minutes if row.automatic else "", *row.existing, row.final.code, row.final.minutes, row.reason, row.changed_at)])

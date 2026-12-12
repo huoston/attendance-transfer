@@ -39,7 +39,8 @@ class ReviewModel(QAbstractTableModel):
         if role in {Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole}:
             return values[index.column()]
         if role == Qt.ItemDataRole.ToolTipRole:
-            return f"Existing: {row.existing[0]} / {row.existing[1]}\nAutomatic: {row.automatic.code} / {row.automatic.minutes}\nReason: {row.reason or 'None'}\n" + "; ".join(row.warnings)
+            automatic = f"{row.automatic.code} / {row.automatic.minutes}" if row.automatic else "Disabled for this date"
+            return f"Existing: {row.existing[0]} / {row.existing[1]}\nAutomatic: {automatic}\nReason: {row.reason or 'None'}\n" + "; ".join(row.warnings)
         if role == Qt.ItemDataRole.ForegroundRole and index.column() in {4, 8}:
             color = "#165fa8" if index.column() == 8 else {"Present": "#18734d", "Late": "#8b5800", "Absent": "#a63a43"}.get(values[4], "#a63a43")
             return QColor(color)
@@ -48,7 +49,9 @@ class ReviewModel(QAbstractTableModel):
     def flags(self, index):
         flags = super().flags(index)
         if index.isValid() and index.column() in {4, 5}:
-            flags |= Qt.ItemFlag.ItemIsEditable
+            row = self.session.rows[self.keys[index.row()]]
+            if row.automatic is not None or row.manual_review:
+                flags |= Qt.ItemFlag.ItemIsEditable
         return flags
 
     def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
@@ -58,9 +61,12 @@ class ReviewModel(QAbstractTableModel):
         row = self.session.rows[key]
         old = row.final or row.automatic
         if index.column() == 4:
-            minutes = 0 if value == "Absent" else (old.minutes or row.config.duration)
+            minutes = 0 if value == "Absent" else ((old.minutes if old else 0) or row.config.duration)
             decision = Decision(value, minutes)
         else:
+            if old is None:
+                self.invalid.emit("Choose an explicit attendance status before editing minutes.")
+                return False
             decision = Decision(old.status, value)
         try:
             self.session.edit(key, decision, row.reason)
@@ -99,6 +105,7 @@ class ReviewProxy(QSortFilterProxyModel):
             "Manual Changes": row.manual,
             "Warnings": bool(row.warnings or row.final is None),
             "Duplicate Responses": len(row.responses) > 1,
+            "Undecided": row.final is None,
         }[self.category]
 
 

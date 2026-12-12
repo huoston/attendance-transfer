@@ -8,7 +8,7 @@ import openpyxl
 import xlwt
 
 
-def make_inputs(folder: Path, *, blank_minutes=False, unknown=False, duplicate_id=False, numeric_date=False, formula=False):
+def make_inputs(folder: Path, *, blank_minutes=False, unknown=False, duplicate_id=False, numeric_date=False, formula=False, days=(3, 10), minutes_kind="placeholder", padded_dates=False):
     folder.mkdir(parents=True, exist_ok=True)
     book = xlwt.Workbook()
     sheet = book.add_sheet("Attendance")
@@ -18,11 +18,12 @@ def make_inputs(folder: Path, *, blank_minutes=False, unknown=False, duplicate_i
     sheet.row(0).height = 460
     sheet.col(0).width = 4300
     sheet.col(1).width = 8500
-    for col, day in [(2, "3/12"), (4, "10/12")]:
+    sheet.col(1).level = 1
+    for col, day in [(2 + 2 * index, f"{day}/12") for index, day in enumerate(days)]:
         if numeric_date:
             sheet.write(3, col, datetime(2026, 12, int(day.split('/')[0])), xlwt.easyxf(num_format_str="D/M"))
         else:
-            sheet.write(3, col, day)
+            sheet.write(3, col, f"{int(day.split('/')[0]):02d}/12" if padded_dates else day)
         sheet.write(4, col, "Code", title)
         sheet.write(4, col + 1, "Minutes", title)
     sheet.write(4, 0, "Student ID", title)
@@ -32,10 +33,20 @@ def make_inputs(folder: Path, *, blank_minutes=False, unknown=False, duplicate_i
         row = index + 5
         sheet.write(row, 0, 9000001 if duplicate_id else 9000001 + index, cell)
         sheet.write(row, 1, name, cell)
-        for col in [2, 4]:
+        for col in [2 + 2 * index for index in range(len(days))]:
             existing = index == 1 and col == 2
-            sheet.write(row, col, "?" if unknown and existing else ("Y" if existing else "--"), cell)
-            sheet.write(row, col+1, "" if blank_minutes else (180 if existing else "--"), cell)
+            code = "?" if unknown and existing else ("Y" if existing else "--")
+            if minutes_kind == "mulblank" and index == 0 and col == 4:
+                code = ""
+            sheet.write(row, col, code, cell)
+            value = 180 if existing else "--"
+            if blank_minutes or minutes_kind in {"blank", "mulblank"}:
+                value = ""
+            elif minutes_kind == "zero" and not existing:
+                value = 0
+            elif minutes_kind == "number":
+                value = 0.123456789
+            sheet.write(row, col+1, value, cell)
     extra = book.add_sheet("Reference")
     extra.write(0, 0, "International text: Nguyễn · café · 日本語")
     if formula:

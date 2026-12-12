@@ -94,5 +94,10 @@ def test_invalid_file_and_no_match_block_inference(qtbot, tmp_path, inputs):
         cells[0].value = "S9999998@rmit.edu.vn"
     book.save(inputs[1])
     window.load_input("forms", inputs[1])
-    assert not window.analyze()
-    assert "No responses match" in window.import_message.text()
+    # 2.0.1 permits inspection/manual review, while disabling all inference.
+    assert window.analyze()
+    assert window.selected_days() == set()
+    assert all(row.automatic is None for row in window.session.rows.values())
+    assert "Automatic absences have been disabled" in window.date_notice.text()
+    window.prepare_export()
+    assert not window.export_button.isEnabled()

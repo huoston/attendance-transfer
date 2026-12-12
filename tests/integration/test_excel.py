@@ -122,5 +122,10 @@ def test_multiyear_ambiguity_is_blocked(inputs):
     template_path, forms = inputs
     template, responses = read_template(template_path), read_forms(forms)
     other_year = replace(responses[0], started=responses[0].started.replace(year=2025), completed=responses[0].completed.replace(year=2025))
+    rows, _ = build_review(template, responses + [other_year], {day: ClassConfig() for day in template.dates})
+    # 2.0.1 quarantines the ambiguous date while keeping other dates inspectable.
+    from attendance_transfer.excel.writer import authorized_changes
+    assert all(row.automatic is None for row in rows if row.day == "3/12")
     with pytest.raises(ValueError, match="years"):
-        build_review(template, responses + [other_year], {day: ClassConfig() for day in template.dates})
+        authorized_changes(template, rows, {"3/12"})
+    assert authorized_changes(template, rows, {"10/12"})

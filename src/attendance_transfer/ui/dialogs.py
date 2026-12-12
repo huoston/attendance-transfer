@@ -18,7 +18,7 @@ class CorrectionDialog(QDialog):
         layout.addWidget(title)
         form = QFormLayout()
         form.addRow("Existing record", QLabel(f"{row.existing[0]} · {row.existing[1]} minutes"))
-        form.addRow("Calculated record", QLabel(f"{row.automatic.status} · {row.automatic.minutes} minutes"))
+        form.addRow("Calculated record", QLabel(f"{row.automatic.status} · {row.automatic.minutes} minutes" if row.automatic else "Automatic attendance disabled for this date"))
         self.responses = QComboBox()
         for response in row.responses:
             self.responses.addItem(f"Forms row {response.row} · completed {response.completed:%Y-%m-%d %H:%M:%S}")
@@ -36,8 +36,13 @@ class CorrectionDialog(QDialog):
         self.minutes = QSpinBox()
         self.minutes.setRange(0, row.config.duration)
         final = row.final or row.automatic
-        self.status.setCurrentText(final.status)
-        self.minutes.setValue(final.minutes)
+        if final:
+            self.status.setCurrentText(final.status)
+            self.minutes.setValue(final.minutes)
+        else:
+            self.status.insertItem(0, "Choose status…")
+            self.status.setCurrentIndex(0)
+            self.minutes.setValue(0)
         self.status.currentTextChanged.connect(self.status_changed)
         self.reason = QLineEdit(row.reason)
         self.reason.setPlaceholderText("Optional: QR code unavailable, early departure, …")
@@ -75,5 +80,9 @@ class CorrectionDialog(QDialog):
         self.accept()
 
     def use_response(self):
-        self.session.use_response(self.key, self.responses.currentIndex())
+        try:
+            self.session.use_response(self.key, self.responses.currentIndex())
+        except ValueError as error:
+            QMessageBox.warning(self, "Cannot select response", str(error))
+            return
         self.accept()

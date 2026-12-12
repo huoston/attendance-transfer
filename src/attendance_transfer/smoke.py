@@ -86,6 +86,63 @@ def run_smoke(app, folder: Path) -> int:
             window.resize(width, height)
             window.navigate(1)
             capture(f"review_{width}x{height}.png")
+        # Two-date regression in the distributed executable, not the interpreter.
+        window.session = None
+        window.new_transfer()
+        assert window.load_input("template", folder / "critical/inputs/synthetic_template.xls")
+        assert window.load_input("forms", folder / "critical/inputs/synthetic_forms.xlsx")
+        assert window.selected_days() == {"3/12"}
+        capture("10_per_date_import_safety.png")
+        assert window.analyze()
+        window.day_filter.setCurrentText("10/12")
+        assert all(row.automatic is None and row.final is None for row in window.session.rows.values() if row.day == "10/12")
+        capture("11_invalid_date_undecided.png")
+        window.date_controls["10/12"][0].setChecked(True)
+        window.prepare_export()
+        assert not window.export_button.isEnabled()
+        window.destination.setText(str(folder / "critical-blocked"))
+        assert not window.export()
+        assert not (folder / "critical-blocked").exists()
+        capture("12_mixed_dates_export_blocked.png")
+        assert window.review_manually("10/12")
+        window.session.edit(("9000001", "10/12"), Decision("Present", 120), "Forms unavailable")
+        window.model.refresh()
+        window.prepare_export()
+        assert not window.export_button.isEnabled()
+        window.navigate(1)
+        capture("13_manual_date_incomplete.png")
+        for row in list(window.session.rows.values()):
+            if row.day == "10/12" and row.final is None:
+                window.session.edit(row.key, Decision("Absent", 0), "Explicit instructor decision")
+        key = ("9000001", "10/12")
+        window.session.reset(key)
+        assert window.session.rows[key].final is None
+        window.session.undo()
+        assert window.session.rows[key].final == Decision("Present", 120)
+        window.session.redo()
+        assert window.session.rows[key].final is None
+        window.session.undo()
+        window.model.refresh()
+        capture("14_manual_date_complete.png")
+        window.prepare_export()
+        window.destination.setText(str(folder / "critical-output"))
+        window.correction_report.setChecked(True)
+        assert window.export_button.isEnabled()
+        QTest.mouseClick(window.export_button, Qt.MouseButton.LeftButton)
+        assert window.output and window.output.is_file(), window.export_message.text()
+        sheet = xlrd.open_workbook(window.output).sheet_by_index(0)
+        codes = [sheet.cell_value(row, 4) for row in range(5, 10)]
+        minutes = [sheet.cell_value(row, 5) for row in range(5, 10)]
+        assert codes == ["Y", "N", "N", "N", "N"]
+        assert minutes == [120, 0, 0, 0, 0]
+        for row in window.session.rows.values():
+            if row.day == "10/12":
+                assert (sheet.cell_value(row.student.row, 4), sheet.cell_value(row.student.row, 5)) == (row.final.code, row.final.minutes)
+        metrics.update(window.last_validation)
+        metrics.update(critical_invalid_date_blocked=True, invalid_date_automatic_decisions=0,
+                       manual_date_complete=True, manual_date_codes=codes, manual_date_minutes=minutes,
+                       preview_matches_excel=True, reset_undo_redo_safe=True)
+        capture("15_corrected_export_success.png")
     except Exception:
         # All inputs here are controlled synthetic fixtures, so diagnostic traces
         # are safe in this explicit validation mode only.
@@ -94,8 +151,8 @@ def run_smoke(app, folder: Path) -> int:
         window.session = None
         window.close()
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
-    (folder / "summary.md").write_text("# Synthetic packaged GUI validation\n\n" + ("PASS: import, review, manual correction, existing record preservation, BIFF8 export, and screenshots.\n" if not errors else "FAIL: inspect manifest errors.\n"), encoding="utf-8")
-    artifacts = [{"path": str(path.relative_to(folder)).replace("\\", "/"), "kind": "screenshot" if path.suffix == ".png" else "validation", "sha256": sha256(path)} for path in [folder / "summary.md", folder / "metrics.json", *sorted(screenshots.glob("*.png"))]]
+    (folder / "summary.md").write_text("# Synthetic packaged GUI validation\n\n" + ("PASS: import, per-date eligibility, blocked mixed-date export, complete manual review without matches, safe reset/undo/redo, existing-record protection, independent BIFF8 rereading, and screenshots.\n" if not errors else "FAIL: inspect manifest errors.\n"), encoding="utf-8")
+    artifacts = [{"path": str(path.relative_to(folder)).replace("\\", "/"), "kind": "screenshot" if path.suffix == ".png" else "validation", "sha256": sha256(path)} for path in [folder / "summary.md", folder / "metrics.json", *sorted(screenshots.glob("*.png")), *sorted(folder.glob("output/*.xls")), *sorted(folder.glob("critical-output/*"))]]
     manifest = {"schema_version": "1.0", "run_id": folder.name, "status": "failed" if errors else "success", "started_at": started, "completed_at": datetime.now(timezone.utc).isoformat(), "entrypoint": "AttendanceTransfer --synthetic-smoke RUN_DIRECTORY", "artifacts": artifacts, "warnings": ["Synthetic fixtures only; institutional import and physical macOS user validation remain required."], "errors": errors}
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return 1 if errors else 0

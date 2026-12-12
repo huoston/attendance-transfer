@@ -18,9 +18,16 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def parse_timestamp(value: object, field: str, row: int) -> datetime:
+def parse_timestamp(value: object, field: str, row: int, epoch=openpyxl.utils.datetime.WINDOWS_EPOCH) -> datetime:
     if isinstance(value, datetime):
         result = value
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            result = openpyxl.utils.datetime.from_excel(value, epoch)
+        except (ValueError, OverflowError):
+            raise ValueError(f"Forms row {row}: invalid Excel timestamp in {field}.") from None
+        if not isinstance(result, datetime):
+            raise ValueError(f"Forms row {row}: {field} must include a date, not only a time.")
     elif isinstance(value, str):
         try:
             result = datetime.fromisoformat(value.strip())
@@ -33,7 +40,12 @@ def parse_timestamp(value: object, field: str, row: int) -> datetime:
     return result
 
 
-def read_forms(path: Path) -> list[Response]:
+def read_forms(path: Path, *, strict: bool = True) -> list[Response]:
+    """Strict callers fail on bad rows; inspection mode quarantines a known date.
+
+    An unreadable Start time has no safe date association and always blocks the
+    input. Empty but structurally valid Forms can be reviewed manually.
+    """
     if path.suffix.lower() != ".xlsx":
         raise ValueError("Attendance Responses must be an .xlsx workbook.")
     try:
@@ -53,16 +65,23 @@ def read_forms(path: Path) -> list[Response]:
         for row_number, values in enumerate(rows, 2):
             if not any(value is not None for value in values):
                 continue
+            started = parse_timestamp(values[positions["Start time"]], "Start time", row_number, book.epoch)
+            student_id, completed = "", None
             try:
-                student_id = email_id(values[positions["Email"]])
-            except ValueError:
-                raise ValueError(f"Forms row {row_number}: invalid institutional student email. Fix the input; no responses were silently discarded.") from None
-            started = parse_timestamp(values[positions["Start time"]], "Start time", row_number)
-            completed = parse_timestamp(values[positions["Completion time"]], "Completion time", row_number)
-            if started.date() != completed.date() or completed < started:
-                raise ValueError(f"Forms row {row_number}: start/completion dates differ or timestamps are reversed. Review this response explicitly.")
+                completed = parse_timestamp(values[positions["Completion time"]], "Completion time", row_number, book.epoch)
+                try:
+                    student_id = email_id(values[positions["Email"]])
+                except ValueError:
+                    raise ValueError(f"Forms row {row_number}: invalid institutional student email. Fix the input; no responses were silently discarded.") from None
+                if started.date() != completed.date() or completed < started:
+                    raise ValueError(f"Forms row {row_number}: start/completion dates differ or timestamps are reversed. Review this response explicitly.")
+            except ValueError as error:
+                if strict:
+                    raise
+                results.append(Response(student_id, started, completed, row_number, str(error)))
+                continue
             results.append(Response(student_id, started, completed, row_number))
-        if not results:
+        if not results and strict:
             raise ValueError("The Forms workbook contains no responses. An empty or unreadable file is not evidence of absence.")
         return results
     finally:
