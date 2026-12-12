@@ -1,0 +1,136 @@
+"""Validate a private copy and publish exclusively to a new filename."""
+
+import csv
+import io
+import os
+import shutil
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+import olefile
+import xlrd
+
+from ..core.models import ReviewRow, Template
+from .biff import patch_stream, verify_stream, workbook_stream
+from .readers import sha256
+
+
+def authorized_changes(template: Template, rows: list[ReviewRow], days: set[str]) -> dict:
+    if not days or not days <= template.dates.keys():
+        raise ValueError("Select at least one valid template date.")
+    expected = {(student.student_id, day) for student in template.students for day in days}
+    selected = [row for row in rows if row.day in days]
+    if {row.key for row in selected} != expected or len(selected) != len(expected):
+        raise ValueError("The review does not contain exactly one result per student and selected date.")
+    changes = {}
+    students = {student.student_id: student for student in template.students}
+    for row in selected:
+        if row.student != students[row.student.student_id]:
+            raise ValueError("Review student coordinates differ from the template.")
+        if row.final is None:
+            raise ValueError("Resolve unknown existing records before exporting.")
+        row.final.validate(row.config.duration)
+        if row.source == "Existing":
+            continue
+        for col, old, value in zip(template.dates[row.day], row.existing, (row.final.code, row.final.minutes)):
+            if old != value:
+                changes[(row.student.row, col)] = value
+    return changes
+
+
+def validate_output(template: Path, output: Path, changes: dict) -> dict:
+    name, before_stream = workbook_stream(template)
+    new_name, after_stream = workbook_stream(output)
+    if name != new_name:
+        raise ValueError("Workbook stream changed its name.")
+    verify_stream(before_stream, after_stream, changes)
+    with olefile.OleFileIO(template) as before, olefile.OleFileIO(output) as after:
+        if before.listdir() != after.listdir():
+            raise ValueError("Compound file streams changed.")
+        for stream in before.listdir():
+            if stream != [name] and before.openstream(stream).read() != after.openstream(stream).read():
+                raise ValueError("A non-workbook stream changed.")
+    original = xlrd.open_workbook(template, formatting_info=True)
+    generated = xlrd.open_workbook(output, formatting_info=True)
+    if generated.biff_version != 80 or original.sheet_names() != generated.sheet_names():
+        raise ValueError("Excel format or sheet names changed.")
+    checked = 0
+    for index in range(original.nsheets):
+        left, right = original.sheet_by_index(index), generated.sheet_by_index(index)
+        if (left.nrows, left.ncols, left.merged_cells) != (right.nrows, right.ncols, right.merged_cells):
+            raise ValueError("Worksheet dimensions or merged cells changed.")
+        for row in range(left.nrows):
+            for col in range(left.ncols):
+                a, b = left.cell(row, col), right.cell(row, col)
+                if a.xf_index != b.xf_index:
+                    raise ValueError("Cell formatting changed.")
+                expected = changes.get((row, col), a.value) if index == 0 else a.value
+                if b.value != expected:
+                    raise ValueError(f"Cell verification failed at sheet {index+1}, R{row+1}C{col+1}.")
+                if (index != 0 or (row, col) not in changes) and a.ctype != b.ctype:
+                    raise ValueError("An unauthorized cell type changed.")
+                checked += 1
+    # Recreate the exact expected compound file to detect changes to headers,
+    # storage metadata, slack bytes, or streams outside the authorized patch.
+    expected_file = io.BytesIO(template.read_bytes())
+    with olefile.OleFileIO(expected_file, write_mode=True) as expected_ole:
+        expected_ole.write_stream(name, after_stream)
+    if expected_file.getvalue() != output.read_bytes():
+        raise ValueError("Unauthorized compound-file byte changes.")
+    return {"biff_version": 80, "checked_cells": checked, "changed_cells": len(changes), "non_target_bytes_preserved": True, "sha256": sha256(output)}
+
+
+def export_attendance(template: Template, rows: list[ReviewRow], days: set[str], folder: Path, forms_path: Path, forms_hash: str, correction_report: bool = False) -> tuple[Path, dict]:
+    if sha256(template.path) != template.sha256 or sha256(forms_path) != forms_hash:
+        raise ValueError("An input file changed after analysis. Reimport it before exporting.")
+    changes = authorized_changes(template, rows, days)
+    stream_name, original_stream = workbook_stream(template.path)
+    modified, _ = patch_stream(original_stream, changes)
+    folder.mkdir(parents=True, exist_ok=True)
+    handle, temporary_name = tempfile.mkstemp(prefix=".attendance-", suffix=".tmp.xls", dir=folder)
+    os.close(handle)
+    temporary = Path(temporary_name)
+    published = None
+    try:
+        shutil.copyfile(template.path, temporary)
+        with olefile.OleFileIO(temporary, write_mode=True) as book:
+            book.write_stream(stream_name, modified)
+        validation = validate_output(template.path, temporary, changes)
+        if sha256(template.path) != template.sha256 or sha256(forms_path) != forms_hash:
+            raise ValueError("An input changed during export; no output was published.")
+        stem = f"{template.path.stem}_updated_{datetime.now():%Y%m%d_%H%M%S}"
+        for number in range(10000):
+            target = folder / f"{stem}{'_' + str(number) if number else ''}.xls"
+            try:
+                # Linking is atomic and refuses collisions. The validated bytes
+                # become visible all at once, on the same filesystem.
+                os.link(temporary, target)
+                published = target
+                break
+            except FileExistsError:
+                continue
+            except OSError as error:
+                raise OSError("The output folder must support atomic hard links (NTFS/APFS). Choose a local folder; no file was overwritten.") from error
+        if published is None:
+            raise OSError("Cannot create a unique export filename.")
+        if correction_report:
+            try:
+                write_corrections(published.with_suffix(".corrections.csv"), rows, days)
+            except OSError:
+                validation["report_warning"] = "Attendance exported successfully, but the optional correction report could not be saved."
+        return published, validation
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def write_corrections(path: Path, rows: list[ReviewRow], days: set[str]):
+    def safe(value):
+        text = str(value)
+        return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else text
+    with path.open("x", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["Date", "Student ID", "Automatic code", "Automatic minutes", "Existing code", "Existing minutes", "Final code", "Final minutes", "Reason", "Changed at"])
+        for row in rows:
+            if row.day in days and row.manual:
+                writer.writerow([safe(value) for value in (row.day, row.student.student_id, row.automatic.code, row.automatic.minutes, *row.existing, row.final.code, row.final.minutes, row.reason, row.changed_at)])
