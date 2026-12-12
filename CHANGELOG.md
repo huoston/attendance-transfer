@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.1 — corrective validation candidate
+
+- Fixed unsafe absence inference when one selected date had matches but another had only unknown responses.
+- Centralized independent date evidence and export eligibility, with explicit manual review and undecided records when automatic attendance is disabled.
+- Added per-date received/matched/unknown/invalid/duplicate counts, existing-record and manual-decision counts, and safe reset/undo/redo behavior.
+- Protected direct Python exports against mixed invalid dates, stale class settings, changed source responses, inconsistent provenance, and unresolved decisions.
+- Quarantined known-date invalid responses and ambiguous years without converting them into absences; retained Start time association and Completion time calculation from the legacy rules.
+- Added read-only BIFF8 target preflight, BLANK/MULBLANK diagnostics, and synthetic RK/NUMBER/format-preservation checks. Unsupported expansion remains blocked.
+- Preserved the approved desktop design, previous distributions, and legacy source. Extended the original 55 tests with 42 additional cases and expanded native packaged smoke validation.
+
 ## 2.0.0 — validation candidate
 
 - Native Qt desktop workflow with import, review, and export.

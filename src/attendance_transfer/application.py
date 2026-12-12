@@ -8,12 +8,13 @@ from PySide6.QtGui import QIcon, QPalette, QColor
 from PySide6.QtWidgets import QApplication
 
 from .ui.main_window import MainWindow
+from . import __version__
 
 
 def create_app():
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Attendance Transfer")
-    app.setApplicationVersion("2.0.0")
+    app.setApplicationVersion(__version__)
     app.setOrganizationName("AttendanceTransfer")
     app.setStyle("Fusion")
     palette = app.palette()

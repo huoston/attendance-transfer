@@ -4,13 +4,15 @@
 
 A private desktop workspace for reviewing Microsoft Forms attendance and exporting a validated copy of a myTimetable Excel template. Designed and maintained by Dr. Huoston Rodrigues. Independent software, not an official RMIT product.
 
-Version 2.0.0 is a validation candidate. Institutional import approval remains pending.
+Version 2.0.1 is a validation candidate. Institutional import approval remains pending.
 
 ## A simple workflow
 
 1. **Import** an `.xls` attendance template and `.xlsx` Forms responses. Confirm the class start, duration, and selected dates.
 2. **Review** each student. Search, sort, filter, compare existing records, and correct status or minutes. Undo and redo work across the review session.
 3. **Export** a new BIFF8 `.xls` after cell-by-cell and byte-preservation checks. Your original files and previous exports remain intact.
+
+Each date is validated independently. A date without matching, usable responses is never selected automatically and cannot generate automatic absences. Choose **Review manually** to enter explicit decisions; every undecided record must be resolved before export. A mixed selection containing a blocked date fails as a whole.
 
 Manual decisions take precedence. Present and Late both export `Y` with positive integer minutes; Absent exports `N` and zero. An optional separate correction report is off by default. Existing attendance is preserved until explicitly changed.
 
@@ -22,13 +24,13 @@ Windows 10/11 x64 are targets; native validation is recorded in the audit packag
 
 ## Attendance rules
 
-The legacy calculation is preserved: use Completion time, award full duration before or at the start, deduct the integer part of elapsed minutes during class, and mark arrivals at or after the end absent. For a 13:00–16:00 session, 13:15:30 gives `Y`, 165 minutes. The template day comes from Start time, as in v1.3; cross-day or reversed response timestamps are rejected. The last response in file order wins by default, with all alternatives visible in Review decision.
+The legacy calculation is preserved: use Completion time, award full duration before or at the start, deduct the integer part of elapsed minutes during class, and mark arrivals at or after the end absent. For a 13:00–16:00 session, 13:15:30 gives `Y`, 165 minutes. The template day comes from Start time, as in v1.3; cross-day or reversed response timestamps disable automatic attendance for the affected dates and require explicit review. A Start time that cannot be assigned reliably blocks the entire input. The last response in file order wins by default, with all alternatives visible in Review decision.
 
 ## Compatibility and privacy
 
 Everything runs locally. No account, server, telemetry, network API, or permanent student history is used. Only an explicitly requested output-folder preference may be stored. Do not commit student files or screenshots with real students.
 
-The writer edits only existing supported BIFF8 records and preserves every byte outside authorized cell-record replacements, including formula tokens and formatting. Blank or unusual target-cell encodings are rejected rather than reconstructed. No real institutional template was supplied for this validation. See [Excel compatibility](docs/excel-compatibility.md) before using a production template.
+The writer edits only existing supported BIFF8 records and preserves every byte outside authorized cell-record replacements, including formula tokens and formatting. A read-only preflight flags blank or unusual target-cell encodings before manual editing; unsupported cells remain blocked rather than reconstructed. No real institutional template was supplied for this validation. See [Excel compatibility](docs/excel-compatibility.md) before using a production template.
 
 ## Development
 

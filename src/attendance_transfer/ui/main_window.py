@@ -19,6 +19,7 @@ from ..excel.writer import export_attendance
 from .dialogs import CorrectionDialog
 from .review_table import DecisionDelegate, ReviewModel, ReviewProxy
 from .theme import STYLE
+from .. import __version__
 
 
 def label(text, name=None):
@@ -94,7 +95,7 @@ class ImportCard(QFrame):
 class MainWindow(QMainWindow):
     def __init__(self, settings_path: Path | None = None):
         super().__init__()
-        self.setWindowTitle("Attendance Transfer · 2.0.0")
+        self.setWindowTitle(f"Attendance Transfer · {__version__}")
         self.resize(1280, 860)
         self.setMinimumSize(940, 680)
         self.setStyleSheet(STYLE)
@@ -120,7 +121,7 @@ class MainWindow(QMainWindow):
         bar.addWidget(mark)
         bar.addWidget(label("Attendance Transfer", "brand"))
         bar.addStretch()
-        bar.addWidget(label("LOCAL PROCESSING  ·  2.0.0", "eyebrow"))
+        bar.addWidget(label(f"LOCAL PROCESSING  ·  {__version__}", "eyebrow"))
         root.addWidget(header)
         progress = QHBoxLayout()
         progress.setContentsMargins(28, 16, 28, 16)

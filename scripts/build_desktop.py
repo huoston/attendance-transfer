@@ -12,9 +12,13 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+from attendance_transfer import __version__
 
 
 def prepare_icons():
+    resources = ROOT / "src/attendance_transfer/resources"
+    if all((resources / name).is_file() for name in ["icon.png", "icon.ico", "icon.icns"]):
+        return
     from PIL import Image
     from PySide6.QtCore import QRectF, Qt
     from PySide6.QtGui import QImage, QPainter
@@ -91,11 +95,12 @@ def main():
         import plistlib
         plist_path = output / "Attendance Transfer.app/Contents/Info.plist"
         info = plistlib.loads(plist_path.read_bytes())
-        info.update(CFBundleShortVersionString="2.0.0", CFBundleVersion="2.0.0", NSHighResolutionCapable=True, NSHumanReadableCopyright="Copyright Dr. Huoston Rodrigues. MIT License.")
+        info.update(CFBundleShortVersionString=__version__, CFBundleVersion=__version__, NSHighResolutionCapable=True, NSHumanReadableCopyright="Copyright Dr. Huoston Rodrigues. MIT License.")
         plist_path.write_bytes(plistlib.dumps(info))
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(output / "Attendance Transfer.app")], check=True)
         subprocess.run(["file", str(output / "Attendance Transfer.app/Contents/MacOS/Attendance Transfer")], check=True)
-    (output / "build-platform.json").write_text(json.dumps({"os": system, "architecture": platform.machine(), "python": platform.python_version(), "version": "2.0.0", "commercial_signature": False, "notarized": False}, indent=2), encoding="utf-8")
+    commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+    (output / "build-platform.json").write_text(json.dumps({"os": system, "architecture": platform.machine(), "python": platform.python_version(), "version": __version__, "git_commit": commit, "commercial_signature": False, "notarized": False}, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

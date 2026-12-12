@@ -4,7 +4,11 @@ Attendance Transfer uses Python, PySide6 Essentials/Qt Widgets, openpyxl for rea
 
 core/models.py defines immutable decisions and class settings. core/attendance.py contains normalization, the legacy-compatible pure calculation, deterministic response grouping, protected existing records, and undo/redo snapshots keyed by student ID and template date. UI sorting cannot change workbook row identity.
 
-excel/readers.py validates headers, dates, unique normalized IDs, and required timestamps. Bad response rows fail ingestion rather than becoming absences. Ambiguous text dates and repeated day/month across years fail closed. D/M and DD/MM headers normalize to D/M; genuine Excel date headers retain their year for matching checks.
+core/eligibility.py is shared by the UI, authorized_changes, and final export. Immutable analysis context binds every row to template identity, response records, explicit years, and class settings. Eligibility is evaluated independently for each date and validates decision source, roster coordinates, existing values, selected response, manual authorization, and unresolved results. The final writer rereads source workbooks and compares them with that context.
+
+excel/readers.py validates headers, dates, unique normalized IDs, and required timestamps. Strict reader callers reject bad rows. Inspection mode retains invalid records whose Start time identifies a date, disables automatic decisions on affected dates, and allows explicit manual review. An unassignable Start time blocks ingestion. Ambiguous years are quarantined per date; selecting a recorded response from an ambiguous or mismatched year is prohibited. D/M and DD/MM headers normalize to D/M; genuine Excel date headers retain their year for matching checks.
+
+Read-only preflight checks the attendance target encodings on Import; it never rewrites a template. BLANK/MULBLANK are recognized and reported before manual work.
 
 excel/biff.py parses the worksheet directory and existing target records. It supports LABELSST, compatible LABEL, RK, NUMBER, and numeric members of MULRK. Every replacement has exactly the original length and preserves the cell XF index. The SST is never mutated, so shared strings outside the attendance area remain intact. Formula target cells, blank cells requiring expansion, unsupported record sizes, encrypted workbooks, and signed workbooks are blocked.
 

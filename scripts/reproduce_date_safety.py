@@ -18,10 +18,17 @@ from tests.factories import make_critical_inputs
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--inputs", type=Path, help="Read an existing synthetic fixture directory without changing it")
     args = parser.parse_args()
     folder = args.output.resolve()
     folder.mkdir(parents=True, exist_ok=False)
-    template_path, forms = make_critical_inputs(folder / "inputs")
+    if args.inputs:
+        marker = args.inputs / "synthetic_fixture.json"
+        if not marker.is_file() or not json.loads(marker.read_text(encoding="utf-8")).get("synthetic_only"):
+            raise ValueError("Existing inputs must be explicitly marked synthetic fixtures.")
+        template_path, forms = args.inputs / "synthetic_template.xls", args.inputs / "synthetic_forms.xlsx"
+    else:
+        template_path, forms = make_critical_inputs(folder / "inputs")
     template = read_template(template_path)
     rows, _ = build_review(template, read_forms(forms), {day: ClassConfig() for day in template.dates})
     result = {"scenario": "Five students; valid 3/12; unknown-only 10/12", "input_hashes": [sha256(template_path), sha256(forms)]}

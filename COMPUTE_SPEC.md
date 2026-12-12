@@ -1,4 +1,4 @@
-# Local execution contract
+# Local execution contract — 2.0.1
 
 Objective: validate attendance calculations, manual decisions, and safe workbook export using synthetic fixtures only. Institutional import and real student processing are outside automated validation.
 
@@ -17,3 +17,6 @@ Restart: use a new run ID/directory. Exports are validated temporary copies, the
 Verification: automated unit/integration/regression/GUI checks and explicit packaged smoke. Interpret manifest status and test XML together; file presence alone is not success.
 
 Failure: tests and smoke return nonzero, preserve diagnostics, and write a failed manifest. Normal export reports errors and publishes no workbook unless validation succeeds. The optional correction report can fail independently after a valid workbook is published; that condition is surfaced as a warning.
+
+
+Date-safety entrypoint: `python scripts/reproduce_date_safety.py --output results/date-safety-unique`. Optional `--inputs path/to/previous/synthetic/inputs` keeps exact input bytes for before/after comparison. It writes reproduction.json and synthetic workbooks; exit 0 means unsafe mixed-date export was blocked and the valid-only date exported without changing the invalid date. No-match dates require explicit manual authorization and every final decision resolved. Source hashes, immutable analysis context, and current class settings are revalidated by the final writer.
