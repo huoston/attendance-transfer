@@ -68,6 +68,7 @@ jobs:
         run: |
           python scripts/validate_result_bundle.py results/pytest
           python scripts/validate_result_bundle.py results/packaged-smoke
+          python scripts/validate_result_bundle.py results/ui-scales
       - name: Package macOS bundle preserving permissions
         if: runner.os == 'macOS'
         run: ditto -c -k --sequesterRsrc --keepParent 'distribution/Attendance Transfer.app' distribution/AttendanceTransfer-2.0.2-macOS-arm64.zip
@@ -100,6 +101,8 @@ jobs:
             results/packaged-smoke/critical-output/*
             results/packaged-smoke/compatibility-output/*
             results/ui-scales/scale-results.json
+            results/ui-scales/manifest.json
+            results/ui-scales/summary.md
             results/ui-scales/**/manifest.json
             results/ui-scales/**/metrics.json
             results/ui-scales/**/process.log
