@@ -104,6 +104,7 @@ jobs:
             results/ui-scales/manifest.json
             results/ui-scales/summary.md
             results/ui-scales/**/manifest.json
+            results/ui-scales/**/summary.md
             results/ui-scales/**/metrics.json
             results/ui-scales/**/process.log
             results/ui-scales/**/screenshots/*.png
