@@ -1,11 +1,11 @@
 # Installation
 
-Download Attendance Transfer from the [official GitHub Release](https://github.com/huoston/attendance-transfer/releases/tag/v2.0.2). No separate installation of Python or Microsoft Excel is required.
+Download Attendance Transfer from the [official GitHub Release](https://github.com/huoston/attendance-transfer/releases/tag/v2.0.3). No separate installation of Python or Microsoft Excel is required.
 
 | Computer | Package |
 |---|---|
-| Windows 10 or 11, x64 | [Windows ZIP](https://github.com/huoston/attendance-transfer/releases/download/v2.0.2/AttendanceTransfer-2.0.2-Windows-x64.zip) |
-| macOS 15 or later, Apple Silicon | [macOS ZIP](https://github.com/huoston/attendance-transfer/releases/download/v2.0.2/AttendanceTransfer-2.0.2-macOS-arm64.zip) |
+| Windows 10 or 11, x64 | [Windows ZIP](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/AttendanceTransfer-2.0.3-Windows-x64.zip) |
+| macOS 15 or later, Apple Silicon | [macOS ZIP](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/AttendanceTransfer-2.0.3-macOS-arm64.zip) |
 
 Windows 10/11 x64 are supported targets. Native execution was validated on Windows 11 and a Windows CI runner; Windows 10 was not tested on a physical machine. The macOS application was validated on a native macOS 15 ARM64 CI runner with offscreen rendering, rather than a physical user Mac. Intel Macs and older macOS versions are not supported by this release.
 
@@ -52,18 +52,18 @@ Follow Apple's supported application approval procedures or contact IT if blocke
 
 ## Verify a download
 
-Download [SHA256SUMS.txt](https://github.com/huoston/attendance-transfer/releases/download/v2.0.2/SHA256SUMS.txt) from the same Release and compare the hash for your ZIP with its entry.
+Download [SHA256SUMS.txt](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/SHA256SUMS.txt) from the same Release and compare the hash for your ZIP with its entry.
 
 On Windows, open PowerShell in the download folder:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AttendanceTransfer-2.0.2-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AttendanceTransfer-2.0.3-Windows-x64.zip
 ```
 
 On macOS, open Terminal in the download folder:
 
 ```sh
-shasum -a 256 AttendanceTransfer-2.0.2-macOS-arm64.zip
+shasum -a 256 AttendanceTransfer-2.0.3-macOS-arm64.zip
 ```
 
 The complete SHA-256 value must match. Do not use a download with a mismatch.

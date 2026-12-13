@@ -4,7 +4,7 @@ Attendance Transfer is a standalone desktop application for transferring attenda
 
 [![Latest release](https://img.shields.io/github/v/release/huoston/attendance-transfer)](https://github.com/huoston/attendance-transfer/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Desktop CI](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml/badge.svg?branch=feature%2Fattendance-transfer-v2)](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml?query=branch%3Afeature%2Fattendance-transfer-v2)
+[![Desktop CI](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml/badge.svg?branch=codex%2Frelease-v2.0.3)](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml?query=branch%3Acodex%2Frelease-v2.0.3)
 
 ## Download
 
@@ -12,14 +12,14 @@ Choose the version that matches your computer.
 
 | Platform | Architecture | Download |
 |---|---|---|
-| Windows 10 and 11 | x64 | [Download for Windows](https://github.com/huoston/attendance-transfer/releases/download/v2.0.2/AttendanceTransfer-2.0.2-Windows-x64.zip) |
-| macOS 15 or later | Apple Silicon | [Download for macOS](https://github.com/huoston/attendance-transfer/releases/download/v2.0.2/AttendanceTransfer-2.0.2-macOS-arm64.zip) |
+| Windows 10 and 11 | x64 | [Download for Windows](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/AttendanceTransfer-2.0.3-Windows-x64.zip) |
+| macOS 15 or later | Apple Silicon | [Download for macOS](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/AttendanceTransfer-2.0.3-macOS-arm64.zip) |
 
-[View all releases](https://github.com/huoston/attendance-transfer/releases) · [Verify download integrity](https://github.com/huoston/attendance-transfer/releases/download/v2.0.2/SHA256SUMS.txt)
+[View all releases](https://github.com/huoston/attendance-transfer/releases) · [Verify download integrity](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/SHA256SUMS.txt)
 
 No separate installation of Python or Microsoft Excel is required. Windows 10/11 x64 are supported targets; execution was validated on Windows 11 and a native Windows CI runner. The macOS bundle was validated on a native macOS 15 ARM64 runner. Physical Mac testing and institutional import approval remain pending. Intel Macs and older macOS versions are not supported by this release.
 
-![Importing fictional attendance files in version 2.0.2](docs/images/attendance-transfer-import.png)
+![Importing fictional attendance files in version 2.0.3](docs/images/attendance-transfer-import.png)
 
 *All student records in these screenshots are fictional.*
 
@@ -93,6 +93,14 @@ During class, the integer part of elapsed minutes is deducted: 13:15:30 also giv
 
 Date and student matching checks run before automatic absence inference. A date with no usable matching responses cannot automatically mark the class absent. Use **Review manually** and resolve every undecided record, or leave that date out of the export.
 
+## Workbook Activity
+
+A slim animated bar beneath the header shows when workbooks are being checked, attendance is being analyzed, or an export is being validated. It turns green briefly after success and then disappears. This indicates activity, not a percentage or estimated time remaining.
+
+Workbook processing runs in a background thread while the window continues painting and animating. Wait for the operation to finish before making another change. Overlapping operations and closing during processing are guarded; there is no cancel button. Errors are shown in the current step and leave the original files preserved.
+
+![Actual activity indicator while reading a fictional workbook](docs/images/attendance-transfer-activity.png)
+
 ## Manual Corrections
 
 You retain the final decision. Adjust status or minutes, compare the automatic result with existing records, and optionally record a reason. Existing attendance is preserved by default. Undo and Redo recover changes during the current session.
@@ -111,7 +119,7 @@ Attendance records may contain personal information. Store workbooks and optiona
 
 Forms input must be a genuine `.xlsx` workbook with unique **Email**, **Start time**, and **Completion time** headers. Student identification uses institutional email addresses. myTimetable input must be genuine BIFF8 `.xls` with the documented attendance layout.
 
-Version 2.0.2 reads Forms worksheets with incorrect dimension metadata and recognizes integral minutes stored as numeric text. Equivalent existing text cells remain unchanged. Unsupported structures are rejected to protect data; empty BIFF8 attendance cells and certain record encodings cannot be rewritten safely. Renaming another format to `.xls` does not make it compatible.
+Version 2.0.3 reads Forms worksheets with incorrect dimension metadata and recognizes integral minutes stored as numeric text. Equivalent existing text cells remain unchanged. Unsupported structures are rejected to protect data; empty BIFF8 attendance cells and certain record encodings cannot be rewritten safely. Renaming another format to `.xls` does not make it compatible.
 
 See [workbook compatibility](docs/workbook-compatibility.md) and [Excel safeguards](docs/excel-compatibility.md). Institutional import acceptance is not certified.
 
@@ -141,7 +149,7 @@ python -m attendance_transfer
 python scripts/run_tests.py --output results/test-run-unique
 ```
 
-The suite contains 168 synthetic unit, integration, regression, and GUI cases. Native Windows and ARM64 macOS CI also checks packaged execution. See the [development guide](docs/development.md), [architecture](docs/architecture.md), and [execution contract](COMPUTE_SPEC.md). The original implementation is preserved in [legacy/v1.3](legacy/v1.3) with a [SHA-256 manifest](legacy/manifest.json).
+The suite contains 178 synthetic unit, integration, regression, and GUI cases. Native Windows and ARM64 macOS CI also checks packaged execution. See the [development guide](docs/development.md), [architecture](docs/architecture.md), and [execution contract](COMPUTE_SPEC.md). The original implementation is preserved in [legacy/v1.3](legacy/v1.3) with a [SHA-256 manifest](legacy/manifest.json).
 
 ## License
 

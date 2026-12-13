@@ -1,9 +1,14 @@
 # Changelog
 
-## 2.0.3 — Unreleased
+## 2.0.3 — 2026-12-13
 
 - Show an animated activity bar beneath the header during workbook checks, analysis and export. The bar turns green on success.
-- Move workbook processing off the GUI thread and guard against overlapping operations.
+- Move workbook processing off the GUI thread and guard against overlapping operations and closing during processing.
+- Report unexpected analysis worker errors safely and allow retry without exposing internal details.
+- Add nine worker-safety and rendering cases to the integrated 169-test suite: 178 tests total.
+- Update installation links, activity documentation, and genuine screenshots for the stable desktop release.
+
+The activity indicator is indeterminate and does not estimate remaining time. Mid-operation cancellation is not supported. Attendance rules, existing-record protection, per-date validation, and conservative BIFF8 export remain unchanged.
 
 ## 2.0.2 — 2026-12-13
 

@@ -19,6 +19,12 @@ Enter **Start time** and **Class duration**. The end time updates automatically.
 
 Only dates with usable matching students and no blocking issues are selected initially. Review each date's received responses, matching IDs, unknown students, duplicates, and invalid rows. Select **Analyze Attendance**.
 
+## Processing activity
+
+Workbook checks, analysis, and export run in a background worker. A thin animated bar appears beneath the header with the current stage; successful completion turns it green briefly before it fades. It is an activity signal, not a percentage. The window continues drawing and animating while input is temporarily deferred to protect the operation.
+
+Wait for the operation to finish before changing files, schedules, or decisions. Overlapping operations are rejected, and the window cannot close while busy. There is no mid-operation cancellation. If an operation fails, the indicator clears and the step reports an error. Correct the issue and retry; original input files remain unchanged.
+
 ## 2. Review attendance
 
 Choose a date and inspect check-in, status, minutes, source, and warnings. Search, sort, and filter without changing which student a correction belongs to. Present and Late are separate categories; **Total Y** includes both. Counts cover the whole date before filters.
