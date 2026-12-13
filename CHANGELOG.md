@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.2 — compatibility and desktop validation candidate
+
+- Recover complete Forms worksheets whose declared dimensions hide actual rows/columns; normalize required headers conservatively and report specific schema errors.
+- Accept finite integral numeric/text minutes through one semantic normalizer while preserving original bytes for equivalent attendance decisions.
+- Keep invalid, blank, placeholder, and explicit-zero minutes distinct; retain existing per-date, manual-review, provenance, and BIFF8 safeguards.
+- Replace Apply to all dates with an integrated common schedule checkbox, individual schedules, replacement confirmation, stale-result blocking, and preservation of compatible manual decisions.
+- Improve selected-text contrast, visible SVG checkboxes/arrows, file removal states, filename elision, compact import cards/header/date rows, and a fixed Analyze action.
+- Extend the previous 97 cases with 71 additional cases; add rendered-pixel assertions, integrated synthetic workbooks, and explicit Qt offscreen scale simulations. Native physical display settings are not modified or claimed as a full hardware DPI matrix.
+
 ## 2.0.1 — corrective validation candidate
 
 - Fixed unsafe absence inference when one selected date had matches but another had only unknown responses.

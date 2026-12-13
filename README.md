@@ -4,11 +4,11 @@
 
 A private desktop workspace for reviewing Microsoft Forms attendance and exporting a validated copy of a myTimetable Excel template. Designed and maintained by Dr. Huoston Rodrigues. Independent software, not an official RMIT product.
 
-Version 2.0.1 is a validation candidate. Institutional import approval remains pending.
+Version 2.0.2 is a validation candidate. Institutional import approval remains pending.
 
 ## A simple workflow
 
-1. **Import** an `.xls` attendance template and `.xlsx` Forms responses. Confirm the class start, duration, and selected dates.
+1. **Import** an `.xls` attendance template and `.xlsx` Forms responses. Confirm the class start, duration, and selected dates. The shared schedule checkbox synchronizes dates; opt out for individual schedules.
 2. **Review** each student. Search, sort, filter, compare existing records, and correct status or minutes. Undo and redo work across the review session.
 3. **Export** a new BIFF8 `.xls` after cell-by-cell and byte-preservation checks. Your original files and previous exports remain intact.
 
@@ -21,6 +21,10 @@ Manual decisions take precedence. Present and Late both export `Y` with positive
 The development workflow builds a Windows x64 portable folder and a macOS Apple Silicon application. Download the artifacts from a successful [Desktop CI run](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml), extract the entire ZIP, and open the application. Python, Excel, LibreOffice, and a terminal are not needed by the end user. There is no official release download yet.
 
 Windows 10/11 x64 are targets; native validation is recorded in the audit package. The macOS build requires macOS 15 or later, matching the native build runner. Physical Mac and institutional validation are still required. Packages are not commercially signed or notarized. See [installation](docs/installation.md).
+
+## Workbook compatibility
+
+The reader recovers complete Microsoft Forms worksheets with under-declared dimensions. Existing numeric minutes stored as text are accepted without rewriting equivalent cells. The import layout has visible SVG controls, accessible selected text, and a fixed Analyze action on smaller windows. See [workbook compatibility](docs/workbook-compatibility.md).
 
 ## Attendance rules
 

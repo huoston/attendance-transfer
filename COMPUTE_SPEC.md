@@ -1,4 +1,4 @@
-# Local execution contract — 2.0.1
+# Local execution contract — 2.0.2
 
 Objective: validate attendance calculations, manual decisions, and safe workbook export using synthetic fixtures only. Institutional import and real student processing are outside automated validation.
 
@@ -20,3 +20,6 @@ Failure: tests and smoke return nonzero, preserve diagnostics, and write a faile
 
 
 Date-safety entrypoint: `python scripts/reproduce_date_safety.py --output results/date-safety-unique`. Optional `--inputs path/to/previous/synthetic/inputs` keeps exact input bytes for before/after comparison. It writes reproduction.json and synthetic workbooks; exit 0 means unsafe mixed-date export was blocked and the valid-only date exported without changing the invalid date. No-match dates require explicit manual authorization and every final decision resolved. Source hashes, immutable analysis context, and current class settings are revalidated by the final writer.
+
+
+2.0.2 validation adds the generated compatibility workbook pair and rendered controls. Run `python scripts/validate_ui_scales.py --output results/ui-scales-unique` for Qt offscreen scaling simulations, with optional `--executable` for the packaged application. Standard --synthetic-smoke produces the requested new UI screenshots and compatibility-output with independent Excel validation. No real user workbook XML is edited, and no OS DPI setting is changed. Existing integral text minutes remain raw when semantically unchanged. Missing/duplicate/empty/corrupt Forms schemas still fail explicitly.

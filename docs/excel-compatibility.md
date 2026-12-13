@@ -14,3 +14,6 @@ Output is published only after validation in a local NTFS/APFS folder. FAT/exFAT
 
 
 In 2.0.1, preflight is conservative: a date with any unsupported attendance target is flagged before editing even if some existing cells could remain untouched. Synthetic tests verify the actual BLANK, MULBLANK, LABELSST, RK, and NUMBER opcodes, plus Unicode, grouping, extra sheets, and formulas outside attendance cells. No real institutional template was available. The hard-link requirement remains deliberate; an unsupported filesystem fails with no final file rather than falling back to a visible partial copy.
+
+
+Version 2.0.2 recovers under-declared worksheet dimensions in the streaming Forms reader and accepts existing ASCII digit-string minutes semantically. This never rescues malformed content or rewrites equivalent text cells. See workbook-compatibility.md for the exact normalization boundary and raw-byte guarantees.
