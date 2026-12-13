@@ -57,7 +57,7 @@ jobs:
       - name: Package portable Windows distribution
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path distribution/AttendanceTransfer -DestinationPath distribution/AttendanceTransfer-2.0.2-Windows-x64.zip
+        run: Compress-Archive -Path distribution/AttendanceTransfer -DestinationPath distribution/AttendanceTransfer-2.0.3-Windows-x64.zip
       - name: Packaged Qt scaling simulations on Windows
         if: runner.os == 'Windows'
         run: python scripts/validate_ui_scales.py --output results/ui-scales --executable distribution/AttendanceTransfer/AttendanceTransfer.exe
@@ -71,13 +71,13 @@ jobs:
           python scripts/validate_result_bundle.py results/ui-scales
       - name: Package macOS bundle preserving permissions
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent 'distribution/Attendance Transfer.app' distribution/AttendanceTransfer-2.0.2-macOS-arm64.zip
+        run: ditto -c -k --sequesterRsrc --keepParent 'distribution/Attendance Transfer.app' distribution/AttendanceTransfer-2.0.3-macOS-arm64.zip
       - name: Generate package checksums
         run: python scripts/checksums.py distribution
       - name: Upload native distribution
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: AttendanceTransfer-2.0.2-${{ matrix.package }}
+          name: AttendanceTransfer-2.0.3-${{ matrix.package }}
           path: |
             distribution/*.zip
             distribution/SHA256SUMS.txt

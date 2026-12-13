@@ -16,6 +16,7 @@ from ..core.eligibility import assess_dates, date_evidence, require_exportable
 from ..excel.biff import preflight_template
 from ..excel.readers import read_forms, read_template, sha256
 from ..excel.writer import export_attendance
+from .activity import Activity, compute, processing
 from .dialogs import CorrectionDialog
 from .review_table import DecisionDelegate, ReviewModel, ReviewProxy
 from .theme import STYLE
@@ -142,7 +143,9 @@ class MainWindow(QMainWindow):
         bar.addWidget(mark)
         bar.addWidget(label("Attendance Transfer", "brand"))
         bar.addStretch()
-        bar.addWidget(label(f"LOCAL PROCESSING  ·  {__version__}", "eyebrow"))
+        self.status_label = label(f"LOCAL PROCESSING  ·  {__version__}", "eyebrow")
+        bar.addWidget(self.status_label)
+        self.activity = Activity(header)
         root.addWidget(header)
         progress = QHBoxLayout()
         progress.setContentsMargins(24, 6, 24, 6)
@@ -436,13 +439,17 @@ class MainWindow(QMainWindow):
     def confirm_discard(self):
         return QMessageBox.question(self, "Discard manual decisions?", "This action discards manual attendance decisions. Continue?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
+    @processing("Checking workbook…")
     def load_input(self, kind, path):
         if self.session and self.session.has_manual_work and not self.confirm_discard():
             return False
         try:
-            value = (read_template(path) if kind == "template" else read_forms(path, strict=False)) if path else None
-            digest = sha256(path) if path and kind == "forms" else None
-            compatibility = preflight_template(value) if kind == "template" and value else {}
+            def read_input():
+                value = (read_template(path) if kind == "template" else read_forms(path, strict=False)) if path else None
+                digest = sha256(path) if path and kind == "forms" else None
+                compatibility = preflight_template(value) if kind == "template" and value else {}
+                return value, digest, compatibility
+            value, digest, compatibility = compute(read_input)
         except Exception as error:
             # GUI boundary: no stack trace or personal content is persisted.
             if kind == "forms":
@@ -547,12 +554,13 @@ class MainWindow(QMainWindow):
     def selected_days(self):
         return {day for day, controls in self.date_controls.items() if controls[0].isChecked()}
 
+    @processing("Analyzing attendance…")
     def analyze(self):
         if not self.template or self.responses is None or self.forms_error:
             return False
         try:
             configs = self.current_configs()
-            rows, unmatched = build_review(self.template, self.responses, configs)
+            rows, unmatched = compute(lambda: build_review(self.template, self.responses, configs))
             if self.session:
                 self.session.merge_recalculation(rows)
             else:
@@ -729,6 +737,7 @@ class MainWindow(QMainWindow):
         if path:
             self.destination.setText(path)
 
+    @processing("Exporting and validating…")
     def export(self):
         self.export_button.setEnabled(False)
         try:
@@ -736,10 +745,11 @@ class MainWindow(QMainWindow):
                 raise ValueError("Choose an output folder.")
             if self.forms_error:
                 raise ValueError("A Forms import failed. Select a readable Forms file before exporting.")
-            if sha256(self.template.path) != self.template.sha256 or sha256(self.forms_path) != self.forms_hash:
+            if compute(lambda: sha256(self.template.path) != self.template.sha256 or sha256(self.forms_path) != self.forms_hash):
                 raise ValueError("An input changed. Reimport the workbooks before exporting.")
             require_exportable(self.template, list(self.session.rows.values()), self.selected_days(), self.current_configs())
-            self.output, self.last_validation = export_attendance(self.template, list(self.session.rows.values()), self.selected_days(), Path(self.destination.text()), self.forms_path, self.forms_hash, self.correction_report.isChecked())
+            arguments = (self.template, list(self.session.rows.values()), self.selected_days(), Path(self.destination.text()), self.forms_path, self.forms_hash, self.correction_report.isChecked())
+            self.output, self.last_validation = compute(lambda: export_attendance(*arguments))
             if self.remember_folder.isChecked():
                 self.settings.setValue("output_folder", self.destination.text())
             self.export_message.setText(f"Export complete · Validated BIFF8 workbook\n{self.output}\n{self.last_validation.get('report_warning', '')}")
@@ -777,6 +787,9 @@ class MainWindow(QMainWindow):
         return True
 
     def closeEvent(self, event):
+        if self.busy:
+            event.ignore()
+            return
         if self.session and self.session.has_manual_work and not self.confirm_discard():
             event.ignore()
         else:
