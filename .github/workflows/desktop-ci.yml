@@ -37,6 +37,9 @@ jobs:
       PYTEST_QT_API: pyside6
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
     steps:
+      - name: Isolated expected native failure
+        shell: bash
+        run: exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
