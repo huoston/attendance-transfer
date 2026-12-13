@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.3 — Unreleased
+
+- Show an animated activity bar beneath the header during workbook checks, analysis and export. The bar turns green on success.
+- Move workbook processing off the GUI thread and guard against overlapping operations.
+
 ## 2.0.2 — 2026-12-13
 
 ### Added
