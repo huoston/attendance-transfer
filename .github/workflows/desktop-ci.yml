@@ -1,23 +1,33 @@
 name: Desktop CI
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: ['feature/attendance-transfer-v2*']
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   desktop:
+    name: ${{ matrix.check_name }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
+            check_name: Desktop CI / Windows x64
             arch: x64
             package: Windows-x64
           - os: macos-15
+            check_name: Desktop CI / macOS ARM64
             arch: arm64
             package: macOS-arm64
     runs-on: ${{ matrix.os }}
@@ -28,6 +38,8 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
@@ -111,3 +123,21 @@ jobs:
             results/ui-scales/**/output/*.xls
             results/ui-scales/**/critical-output/*
             results/ui-scales/**/compatibility-output/*
+
+  required:
+    name: Desktop CI / Required Validation
+    needs: [desktop]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NATIVE_RESULT: ${{ needs.desktop.result }}
+    steps:
+      - name: Require every native validation to succeed
+        shell: bash
+        run: |
+          if [[ "$NATIVE_RESULT" != "success" ]]; then
+            echo "Native validation did not succeed: $NATIVE_RESULT"
+            exit 1
+          fi
+          echo "All required Windows and macOS validations succeeded."
