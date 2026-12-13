@@ -26,6 +26,20 @@ Only obsolete runs of the same PR are canceled. Each post-merge push and manual 
 
 Force pushes and deletion of `main` are blocked. The rules target only `refs/heads/main`, not tags or other branches. No permanent bypass actor is configured, including administrators. Administrators retain the ability to repair the ruleset through repository settings/API, which is separate from bypassing an ordinary merge.
 
+### Inspecting and refreshing a pending PR
+
+Use `gh pr checks <number>` to inspect the current validation and `gh pr view <number> --json mergeStateStatus,headRefOid` to distinguish a pending check from a branch that needs synchronization. A mergeable file diff does not mean the protection requirements have passed. Avoid commit-message skip directives for required CI.
+
+To refresh your checked-out topic branch without rewriting history:
+
+```sh
+git fetch origin
+git merge --no-ff origin/main
+git push origin HEAD
+```
+
+Resolve any merge conflicts before pushing. GitHub starts a new PR validation for the updated head; results from the previous revision do not authorize merging the new one. Wait for the required aggregator, then merge normally without an admin override.
+
 ## Changing checks safely
 
 Run a proposed new check first. Inspect its exact API name, conclusion, and GitHub App ID. Keep existing required contexts available until the new workflow is merged and the replacement context is proven. Update the ruleset only after that evidence is available, then test an ordinary PR. Avoid path filters or conditional skips that leave required workflows pending.
