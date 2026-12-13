@@ -1,4 +1,4 @@
-# Local execution contract — 2.0.2
+# Local execution contract — 2.0.3
 
 Objective: validate attendance calculations, manual decisions, and safe workbook export using synthetic fixtures only. Institutional import and real student processing are outside automated validation.
 
@@ -10,7 +10,7 @@ Outputs: one unique run directory with manifest.json, summary.md, test XML/log o
 
 Environment: native Windows x64 or macOS arm64, Python 3.13, pinned pyproject.toml dependencies. CI uses QT_QPA_PLATFORM=offscreen and PYTEST_QT_API=pyside6. Configure TEMP, TMP, TMPDIR, PIP_CACHE_DIR, PYINSTALLER_CONFIG_DIR, and XDG_CACHE_HOME within the project workspace when directory containment is required.
 
-Resources: a single process/test worker; typical synthetic tests take seconds, builds several minutes and a few GB of workspace. No GPU required. Large class workbooks may block the UI temporarily because ingestion/export are synchronous.
+Resources: a single process/test worker; typical synthetic tests take seconds, builds several minutes and a few GB of workspace. No GPU required. Workbook I/O, calculation, and export use one background worker per operation; Qt continues painting/timers while user input is deferred. GUI-side validation/model updates can still take time for unusually large inputs. No cancellation or percentage estimate is provided.
 
 Restart: use a new run ID/directory. Exports are validated temporary copies, then atomically linked to exclusive unique filenames on NTFS/APFS. Prior exports and original inputs are not overwritten.
 
@@ -23,3 +23,5 @@ Date-safety entrypoint: `python scripts/reproduce_date_safety.py --output result
 
 
 2.0.2 validation adds the generated compatibility workbook pair and rendered controls. Run `python scripts/validate_ui_scales.py --output results/ui-scales-unique` for Qt offscreen scaling simulations, with optional `--executable` for the packaged application. Standard --synthetic-smoke produces the requested new UI screenshots and compatibility-output with independent Excel validation. No real user workbook XML is edited, and no OS DPI setting is changed. Existing integral text minutes remain raw when semantically unchanged. Missing/duplicate/empty/corrupt Forms schemas still fail explicitly.
+
+2.0.3 validation includes worker thread identity, GUI timer heartbeat, import/analysis/export animation, overlapping-operation rejection, deferred close, failure/retry, and rendered green completion/fade checks. The complete suite contains 178 cases.

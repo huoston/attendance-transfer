@@ -41,3 +41,11 @@ Fixtures are generated in tests/compatibility_fixtures.py. Only those synthetic 
 The official v2.0.2 Release distributes unchanged Windows and macOS packages built from functional commit `0fda2d622f5a3e70138850b27b03d32f869a5c7a` in [Desktop CI run 49063688356](https://github.com/huoston/attendance-transfer/actions/runs/49063688356). Publication commits update documentation and screenshots; application source, production dependencies, and packaging scripts remain equivalent to that build. The annotated tag includes the publication documentation. Later CI builds are validation outputs and do not replace the canonical assets.
 
 The public SHA256SUMS.txt covers the exact two distribution ZIPs. GitHub's automatic source archives describe the tagged source. Do not substitute an outer Actions artifact ZIP for a distribution ZIP or repackage the macOS bundle on Windows.
+
+## Version 2.0.3 activity validation
+
+The progress implementation was integrated by [PR #2](https://github.com/huoston/attendance-transfer/pull/2), merge commit `91f11916c76229cab34dac49ecbe0c5cd071e9c8`, after [native CI run 49070251766](https://github.com/huoston/attendance-transfer/actions/runs/49070251766). Final validation added nine safety/rendering tests and a narrow GUI-boundary fix for unexpected analysis worker errors. The original 169 cases remain; the complete suite contains 178.
+
+The release packages were rebuilt from functional commit `c2b18750602aa884da4062d5b1939af96921a8a2` in [native CI run 49070936155](https://github.com/huoston/attendance-transfer/actions/runs/49070936155). The tag also includes publication documentation and screenshots; runtime source and packaging scripts remain equivalent to this build. Original and rebuilt packages are retained separately in local validation records.
+
+Tests check worker thread identity, GUI timer heartbeat, real animation pixels, successful fade, failure/retry in all three stages, rejection of overlapping calls, and deferral of close. Synthetic sleep is used only to make worker lifecycle tests deterministic. The published activity screenshot comes from a real read of 25,000 fictional responses with no substituted reader. Rendering simulations do not replace physical Mac or full hardware DPI validation.

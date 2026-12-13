@@ -566,8 +566,9 @@ class MainWindow(QMainWindow):
             else:
                 self.session = ReviewSession(rows)
             self.unmatched = unmatched
-        except ValueError as error:
-            self.set_import_message(str(error), True)
+        except Exception as error:
+            # GUI boundary: unexpected worker failures must not expose source data.
+            self.set_import_message(str(error) if isinstance(error, ValueError) else "Analysis failed. Check the workbooks and try again. The original files were preserved.", True)
             return False
         self.model = ReviewModel(self.session, self)
         self.proxy = ReviewProxy(self)
