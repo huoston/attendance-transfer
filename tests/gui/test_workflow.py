@@ -71,6 +71,8 @@ def test_discard_confirmation_and_duration_conflict(qtbot, tmp_path, inputs, mon
     assert not window.new_transfer()
     assert not window.load_input("forms", None)
     window.navigate(0)
+    # Individual edits now require opting out of the common schedule explicitly.
+    window.same_schedule.setChecked(False)
     window.date_controls["3/12"][2].setValue(90)
     assert not window.analyze()
     assert window.session.rows[("9000004", "3/12")].final.minutes == 170

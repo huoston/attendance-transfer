@@ -1,6 +1,7 @@
 """Explicit comparison of source, previous, calculated, and final records."""
 
 from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QVBoxLayout
+from PySide6.QtCore import Qt
 
 from ..core.models import Decision
 
@@ -60,6 +61,8 @@ class CorrectionDialog(QDialog):
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        for item in self.findChildren(QLabel):
+            item.setTextFormat(Qt.TextFormat.PlainText)
 
     def status_changed(self, status):
         if status == "Absent":

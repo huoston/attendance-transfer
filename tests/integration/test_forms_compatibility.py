@@ -97,3 +97,22 @@ def test_export_security_reread_uses_the_same_dimension_recovery(tmp_path):
         stream.write(b'External change')
     with pytest.raises(ValueError,match='changed'):
         export_attendance(template,rows,{'4/2'},tmp_path/'blocked',forms,hashes[1])
+
+
+@pytest.mark.parametrize('kind',['not_zip','broken_xml'])
+def test_corrupted_forms_are_rejected_without_dimension_repair_writes(tmp_path,kind):
+    from zipfile import ZipFile,ZIP_DEFLATED
+    _,forms=make_compatibility_inputs(tmp_path,dimension='correct')
+    if kind=='not_zip':
+        forms.write_bytes(b'Not an Excel workbook')
+    else:
+        with ZipFile(forms) as archive:
+            contents={name:archive.read(name) for name in archive.namelist()}
+        contents['xl/worksheets/sheet1.xml']=b'<worksheet><sheetData><row'
+        with ZipFile(forms,'w',ZIP_DEFLATED) as archive:
+            for name,value in contents.items():
+                archive.writestr(name,value)
+    before=sha256(forms)
+    with pytest.raises(ValueError):
+        read_forms(forms,strict=False)
+    assert sha256(forms)==before

@@ -143,6 +143,8 @@ def run_smoke(app, folder: Path) -> int:
                        manual_date_complete=True, manual_date_codes=codes, manual_date_minutes=minutes,
                        preview_matches_excel=True, reset_undo_redo_safe=True)
         capture("15_corrected_export_success.png")
+        from .ui.visual_validation import validate_compatibility_ui
+        metrics.update(validate_compatibility_ui(app,window,folder,capture))
     except Exception:
         # All inputs here are controlled synthetic fixtures, so diagnostic traces
         # are safe in this explicit validation mode only.
@@ -152,7 +154,7 @@ def run_smoke(app, folder: Path) -> int:
         window.close()
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     (folder / "summary.md").write_text("# Synthetic packaged GUI validation\n\n" + ("PASS: import, per-date eligibility, blocked mixed-date export, complete manual review without matches, safe reset/undo/redo, existing-record protection, independent BIFF8 rereading, and screenshots.\n" if not errors else "FAIL: inspect manifest errors.\n"), encoding="utf-8")
-    artifacts = [{"path": str(path.relative_to(folder)).replace("\\", "/"), "kind": "screenshot" if path.suffix == ".png" else "validation", "sha256": sha256(path)} for path in [folder / "summary.md", folder / "metrics.json", *sorted(screenshots.glob("*.png")), *sorted(folder.glob("output/*.xls")), *sorted(folder.glob("critical-output/*"))]]
+    artifacts = [{"path": str(path.relative_to(folder)).replace("\\", "/"), "kind": "screenshot" if path.suffix == ".png" else "validation", "sha256": sha256(path)} for path in [folder / "summary.md", folder / "metrics.json", *sorted(screenshots.glob("*.png")), *sorted(folder.glob("output/*.xls")), *sorted(folder.glob("critical-output/*")), *sorted(folder.glob("compatibility-output/*"))]]
     manifest = {"schema_version": "1.0", "run_id": folder.name, "status": "failed" if errors else "success", "started_at": started, "completed_at": datetime.now(timezone.utc).isoformat(), "entrypoint": "AttendanceTransfer --synthetic-smoke RUN_DIRECTORY", "artifacts": artifacts, "warnings": ["Synthetic fixtures only; institutional import and physical macOS user validation remain required."], "errors": errors}
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return 1 if errors else 0

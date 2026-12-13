@@ -8,7 +8,7 @@ from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton,
     QScrollArea, QSpinBox, QStackedWidget, QTableView, QTableWidget, QTableWidgetItem,
-    QTimeEdit, QVBoxLayout, QWidget)
+    QTimeEdit, QVBoxLayout, QWidget, QSizePolicy)
 
 from ..core.attendance import ReviewSession, build_review
 from ..core.models import ClassConfig
@@ -24,6 +24,7 @@ from .. import __version__
 
 def label(text, name=None):
     widget = QLabel(text)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
     widget.setWordWrap(True)
     if name:
         widget.setObjectName(name)
@@ -57,19 +58,24 @@ class ImportCard(QFrame):
         self.setObjectName("card")
         self.setAcceptDrops(True)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 22, 22, 22)
-        layout.setSpacing(12)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(7)
         layout.addWidget(label(subtitle.upper(), "eyebrow"))
         heading = label(title)
-        heading.setStyleSheet("font-size:20px;font-weight:600")
+        heading.setStyleSheet("font-size:18px;font-weight:600")
         layout.addWidget(heading)
         layout.addWidget(label(f"Drag a file here or browse · Supported format: {extension}", "muted"))
         self.file_label = label("No file selected", "muted")
-        self.file_label.setMinimumHeight(46)
+        self.file_label.setMinimumHeight(20)
+        self.file_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._selected_path = None
+        self._file_message = ""
         layout.addWidget(self.file_label)
         actions = QHBoxLayout()
         actions.addWidget(button("Choose file…", self.browse))
-        actions.addWidget(button("Remove", lambda: self.selected.emit(None)))
+        self.remove_button = button("Remove", lambda: self.selected.emit(None))
+        self.remove_button.setEnabled(False)
+        actions.addWidget(self.remove_button)
         actions.addStretch()
         layout.addLayout(actions)
 
@@ -88,8 +94,21 @@ class ImportCard(QFrame):
         event.acceptProposedAction()
 
     def display(self, path, message="Validated workbook"):
-        self.file_label.setText(f"{path.name}\n{message}" if path else "No file selected")
+        self._selected_path, self._file_message = path, message
+        self.remove_button.setEnabled(path is not None)
+        self.refresh_filename()
         self.file_label.setToolTip(str(path) if path else "")
+
+    def refresh_filename(self):
+        if self._selected_path:
+            name = self.file_label.fontMetrics().elidedText(self._selected_path.name, Qt.TextElideMode.ElideMiddle, max(100, self.file_label.width()))
+            self.file_label.setText(f"{name}\n{self._file_message}")
+        else:
+            self.file_label.setText("No file selected")
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.refresh_filename()
 
 
 class MainWindow(QMainWindow):
@@ -97,7 +116,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(f"Attendance Transfer · {__version__}")
         self.resize(1280, 860)
-        self.setMinimumSize(940, 680)
+        self.setMinimumSize(760, 400)
         self.setStyleSheet(STYLE)
         self.settings = QSettings(str(settings_path), QSettings.Format.IniFormat) if settings_path else QSettings("AttendanceTransfer", "Desktop")
         self.template = self.forms_path = self.responses = self.forms_hash = self.session = None
@@ -107,6 +126,8 @@ class MainWindow(QMainWindow):
         self.date_controls = {}
         self.date_labels = {}
         self.compatibility = {}
+        self.forms_error = False
+        self._syncing_schedule = False
         self.busy = False
         outer = QWidget()
         root = QVBoxLayout(outer)
@@ -115,16 +136,16 @@ class MainWindow(QMainWindow):
         header = QFrame()
         header.setObjectName("header")
         bar = QHBoxLayout(header)
-        bar.setContentsMargins(28, 18, 28, 18)
+        bar.setContentsMargins(24, 8, 24, 8)
         mark = label("AT")
-        mark.setStyleSheet("background:#16395f;color:white;font-size:19px;font-weight:700;border-radius:8px;padding:12px")
+        mark.setStyleSheet("background:#16395f;color:white;font-size:17px;font-weight:700;border-radius:7px;padding:8px")
         bar.addWidget(mark)
         bar.addWidget(label("Attendance Transfer", "brand"))
         bar.addStretch()
         bar.addWidget(label(f"LOCAL PROCESSING  ·  {__version__}", "eyebrow"))
         root.addWidget(header)
         progress = QHBoxLayout()
-        progress.setContentsMargins(28, 16, 28, 16)
+        progress.setContentsMargins(24, 6, 24, 6)
         self.steps = []
         for index, title in enumerate(["1  IMPORT", "2  REVIEW", "3  EXPORT"]):
             item = button(title, lambda checked=False, i=index: self.navigate(i))
@@ -137,7 +158,7 @@ class MainWindow(QMainWindow):
         self.make_review()
         self.make_export()
         footer = label("Private by design. Files stay on this computer.  ·  Independent software; not an official RMIT product.", "muted")
-        footer.setContentsMargins(28, 12, 28, 16)
+        footer.setContentsMargins(24, 6, 24, 8)
         root.addWidget(footer)
         self.setCentralWidget(outer)
         self.shortcuts = []
@@ -147,22 +168,35 @@ class MainWindow(QMainWindow):
             self.shortcuts.append(shortcut)
         self.navigate(0)
 
-    def page(self, title, description):
+    def page(self, title, description, fixed_actions=False):
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(28, 8, 28, 18)
-        layout.setSpacing(16)
+        layout.setContentsMargins(24, 8, 24, 12)
+        layout.setSpacing(10)
         layout.addWidget(label(title, "title"))
         layout.addWidget(label(description, "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(content)
-        self.stack.addWidget(scroll)
+        if fixed_actions:
+            wrapper = QWidget()
+            body = QVBoxLayout(wrapper)
+            body.setContentsMargins(0, 0, 0, 0)
+            body.setSpacing(0)
+            body.addWidget(scroll, 1)
+            action_bar = QFrame()
+            action_bar.setObjectName("actionBar")
+            self.import_actions = QHBoxLayout(action_bar)
+            self.import_actions.setContentsMargins(24, 8, 24, 8)
+            body.addWidget(action_bar)
+            self.stack.addWidget(wrapper)
+        else:
+            self.stack.addWidget(scroll)
         return layout
 
     def make_import(self):
-        layout = self.page("A considered start.", "Import your class template and Forms responses, then confirm the session times.")
+        layout = self.page("Import attendance files", "Select the myTimetable template and Microsoft Forms responses, then confirm the class schedule.", fixed_actions=True)
         cards = QHBoxLayout()
         self.template_card = ImportCard("Attendance Template", "RMIT myTimetable", ".xls")
         self.forms_card = ImportCard("Attendance Responses", "Microsoft Forms", ".xlsx")
@@ -171,24 +205,42 @@ class MainWindow(QMainWindow):
         cards.addWidget(self.template_card)
         cards.addWidget(self.forms_card)
         layout.addLayout(cards)
+        schedule = QFrame()
+        schedule.setObjectName("card")
+        schedule_layout = QVBoxLayout(schedule)
+        schedule_layout.setContentsMargins(14, 10, 14, 10)
+        schedule_layout.setSpacing(7)
+        schedule_layout.addWidget(label("CLASS SCHEDULE", "eyebrow"))
         common = QHBoxLayout()
-        common.addWidget(label("Class start time"))
+        common.setSpacing(10)
+        common.addWidget(label("Start time"))
         self.common_start = QTimeEdit(QTime(13, 0))
         self.common_start.setDisplayFormat("HH:mm")
+        self.common_start.setMinimumWidth(105)
+        self.common_start.setMaximumWidth(135)
         common.addWidget(self.common_start)
         common.addWidget(label("Class duration"))
         self.common_duration = QSpinBox()
         self.common_duration.setRange(1, 1440)
         self.common_duration.setValue(180)
         self.common_duration.setSuffix(" min")
+        self.common_duration.setMinimumWidth(105)
+        self.common_duration.setMaximumWidth(150)
         common.addWidget(self.common_duration)
-        self.end_label = label("Calculated end time: 16:00")
+        self.end_label = label("End time: 16:00")
         common.addWidget(self.end_label)
         common.addStretch()
-        common.addWidget(button("Apply to all dates", self.apply_common))
+        schedule_layout.addLayout(common)
+        self.same_schedule = QCheckBox("Use the same schedule for all dates")
+        self.same_schedule.setChecked(True)
+        self.same_schedule.toggled.connect(self.schedule_mode_changed)
+        schedule_layout.addWidget(self.same_schedule)
         self.common_start.timeChanged.connect(self.update_end)
         self.common_duration.valueChanged.connect(self.update_end)
-        layout.addLayout(common)
+        layout.addWidget(schedule)
+        self.schedule_notice = label("", "muted")
+        self.schedule_notice.hide()
+        layout.addWidget(self.schedule_notice)
         layout.addWidget(label("SESSION SETTINGS", "eyebrow"))
         self.dates_table = QTableWidget(0, 6)
         self.dates_table.setHorizontalHeaderLabels(["Export this date", "Template date (D/M)", "Class start", "Duration (minutes)", "Date evidence", "Manual review"])
@@ -198,16 +250,15 @@ class MainWindow(QMainWindow):
         self.dates_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
         self.dates_table.setColumnWidth(5, 175)
         self.dates_table.verticalHeader().hide()
-        self.dates_table.setMinimumHeight(130)
+        self.dates_table.setMinimumHeight(110)
         layout.addWidget(self.dates_table, 1)
-        self.import_message = label("Choose both workbooks to continue. Only explicitly selected dates will be exported.", "notice")
+        self.import_message = label("Choose both workbooks to continue. Only eligible dates can be exported.", "muted")
         layout.addWidget(self.import_message)
-        actions = QHBoxLayout()
+        actions = self.import_actions
         actions.addStretch()
         self.analyze_button = button("Analyze Attendance", self.analyze, True)
         self.analyze_button.setEnabled(False)
         actions.addWidget(self.analyze_button)
-        layout.addLayout(actions)
 
     def make_review(self):
         layout = self.page("Every student. Your final say.", "Double-click Attendance Status or Minutes to edit. Use Review decision for source details and optional reasons.")
@@ -304,14 +355,83 @@ class MainWindow(QMainWindow):
     def update_end(self):
         try:
             config = ClassConfig(time(self.common_start.time().hour(), self.common_start.time().minute()), self.common_duration.value())
-            self.end_label.setText(f"Calculated end time: {config.end:%H:%M}")
+            self.end_label.setText(f"End time: {config.end:%H:%M}")
         except ValueError as error:
             self.end_label.setText(str(error))
+        if self.same_schedule.isChecked() or len(self.date_controls) == 1:
+            self.apply_common()
 
     def apply_common(self):
+        self._syncing_schedule = True
         for check, start, duration in self.date_controls.values():
             start.setTime(self.common_start.time())
             duration.setValue(self.common_duration.value())
+        self._syncing_schedule = False
+        self.schedule_changed()
+
+    def confirm_schedule_replace(self):
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Replace individual schedules?")
+        dialog.setText("Some dates have different schedules. Replace their start times and durations with the common schedule?")
+        replace = dialog.addButton("Replace schedules", QMessageBox.ButtonRole.AcceptRole)
+        cancel = dialog.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(cancel)
+        dialog.exec()
+        return dialog.clickedButton() == replace
+
+    def schedule_mode_changed(self, checked):
+        different = any(start.time() != self.common_start.time() or duration.value() != self.common_duration.value() for _, start, duration in self.date_controls.values())
+        if checked and different and not self.confirm_schedule_replace():
+            self.same_schedule.blockSignals(True)
+            self.same_schedule.setChecked(False)
+            self.same_schedule.blockSignals(False)
+            return
+        self.common_start.setEnabled(checked or len(self.date_controls) <= 1)
+        self.common_duration.setEnabled(checked or len(self.date_controls) <= 1)
+        for _, start, duration in self.date_controls.values():
+            start.setEnabled(not checked and len(self.date_controls) > 1)
+            duration.setEnabled(not checked and len(self.date_controls) > 1)
+            start.setToolTip("Uses the common class schedule" if checked else "Individual start time for this date")
+            duration.setToolTip("Uses the common class schedule" if checked else "Individual duration for this date")
+        if checked:
+            self.apply_common()
+
+    def individual_schedule_changed(self):
+        if self._syncing_schedule:
+            return
+        if self.same_schedule.isChecked() or len(self.date_controls) == 1:
+            self.apply_common()
+        else:
+            self.schedule_changed()
+
+    def schedule_changed(self):
+        if not hasattr(self, "schedule_notice"):
+            return
+        stale = False
+        message = ""
+        try:
+            configs = self.current_configs()
+            if self.session:
+                stale = any(row.config != configs.get(row.day) for row in self.session.rows.values())
+                if stale:
+                    message = "Class schedule changed. Analyze attendance again before exporting. Manual decisions are kept and will be revalidated."
+                    conflicts = sum(bool(row.manual and row.final and row.final.minutes > configs[row.day].duration) for row in self.session.rows.values())
+                    if conflicts:
+                        message += f" {conflicts} manual decisions exceed the new duration; resolve those conflicts before reanalysis."
+        except ValueError as error:
+            stale, message = True, str(error)
+        self.schedule_notice.setText(message)
+        self.schedule_notice.setVisible(stale)
+        if stale and hasattr(self, "export_button"):
+            self.export_button.setEnabled(False)
+        if self.session and hasattr(self, "proxy"):
+            self.update_stats()
+
+    def set_import_message(self, text, error=False):
+        self.import_message.setText(text)
+        self.import_message.setObjectName("notice" if error else "muted")
+        self.import_message.style().unpolish(self.import_message)
+        self.import_message.style().polish(self.import_message)
 
     def confirm_discard(self):
         return QMessageBox.question(self, "Discard manual decisions?", "This action discards manual attendance decisions. Continue?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
@@ -325,7 +445,11 @@ class MainWindow(QMainWindow):
             compatibility = preflight_template(value) if kind == "template" and value else {}
         except Exception as error:
             # GUI boundary: no stack trace or personal content is persisted.
-            self.import_message.setText(str(error) if isinstance(error, ValueError) else "Cannot read this workbook. Check its format, permissions, and contents.")
+            if kind == "forms":
+                self.forms_error = True
+                self.analyze_button.setEnabled(False)
+                self.refresh_date_labels()
+            self.set_import_message(str(error) if isinstance(error, ValueError) else "Cannot read this workbook. Check its format, permissions, and contents.", True)
             return False
         self.session = None
         if kind == "template":
@@ -333,34 +457,38 @@ class MainWindow(QMainWindow):
             self.compatibility = compatibility
             self.template_card.display(path, "Unsupported attendance cells found — see date warnings" if any(compatibility.values()) else "Validated workbook · BIFF8 preflight passed")
         else:
+            self.forms_error = False
             self.responses, self.forms_path, self.forms_hash = value, path, digest
             self.forms_card.display(path)
-        self.rebuild_dates()
-        self.analyze_button.setEnabled(self.template is not None and self.responses is not None)
+        self.rebuild_dates(preserve_schedule=kind != "template")
+        self.analyze_button.setEnabled(self.template is not None and self.responses is not None and not self.forms_error)
         self.steps[1].setEnabled(False)
         self.steps[2].setEnabled(False)
-        self.import_message.setText("Workbooks loaded. Only dates with matching, usable responses are selected automatically. Other dates require Review manually." if self.template and self.responses is not None else "Choose both workbooks to continue.")
+        self.set_import_message("Files validated. Review the class schedule and selected dates." if self.template and self.responses is not None else "Choose both workbooks to continue.")
         if any(self.compatibility.values()):
-            self.import_message.setText("Template preflight found unsupported BIFF8 attendance cells. Review the date warnings before making corrections; affected dates cannot be exported safely.")
+            self.set_import_message("Template preflight found unsupported BIFF8 attendance cells. Review the date warnings before making corrections; affected dates cannot be exported safely.", True)
         return True
 
-    def rebuild_dates(self):
+    def rebuild_dates(self, preserve_schedule=True):
+        previous = {day:(start.time(), duration.value()) for day, (_,start,duration) in self.date_controls.items()} if preserve_schedule else {}
         self.date_controls = {}
         self.date_labels = {}
         self.dates_table.setRowCount(len(self.template.dates) if self.template else 0)
         if not self.template:
             return
+        self.same_schedule.setVisible(len(self.template.dates) > 1)
         evidence = date_evidence(self.template, self.responses or [])
         for row, day in enumerate(self.template.dates):
             check = QCheckBox("Export")
             allowed = evidence[day].automatic_allowed
             check.setChecked(allowed and not self.compatibility.get(day))
             check.setEnabled(allowed)
-            start = QTimeEdit(self.common_start.time())
+            old_start, old_duration = previous.get(day, (self.common_start.time(), self.common_duration.value()))
+            start = QTimeEdit(old_start)
             start.setDisplayFormat("HH:mm")
             duration = QSpinBox()
             duration.setRange(1, 1440)
-            duration.setValue(self.common_duration.value())
+            duration.setValue(old_duration)
             self.date_controls[day] = check, start, duration
             self.dates_table.setCellWidget(row, 0, check)
             item = QTableWidgetItem(day)
@@ -374,7 +502,11 @@ class MainWindow(QMainWindow):
             manual = button("Review manually", lambda checked=False, selected=day: self.review_manually(selected))
             manual.setEnabled(not allowed)
             self.dates_table.setCellWidget(row, 5, table_control(manual))
-            self.dates_table.setRowHeight(row, 84)
+            self.dates_table.setRowHeight(row, 48)
+            start.timeChanged.connect(self.individual_schedule_changed)
+            duration.valueChanged.connect(self.individual_schedule_changed)
+            manual.setEnabled(not allowed and self.responses is not None and not self.forms_error)
+        self.schedule_mode_changed(self.same_schedule.isChecked())
         self.refresh_date_labels()
 
     def current_configs(self):
@@ -389,19 +521,34 @@ class MainWindow(QMainWindow):
             info = evidence[day]
             assessment = assessments.get(day)
             state = assessment.state if assessment else info.base_state
-            text = f"{state.replace('_', ' ').title()}\n{info.matched_students} of {info.total_students} students matched\n{info.unknown_responses} unknown · {info.invalid_responses} invalid · {info.duplicates} duplicates"
+            if self.forms_error:
+                text = "Forms file could not be read"
+            elif self.responses is None:
+                text = "Waiting for Forms file"
+            elif assessment and state == "MANUALLY_CONFIRMED":
+                text = f"Manually confirmed · {assessment.manual_changes} manual decisions"
+            elif assessment and any(row.manual_review for row in self.session.rows.values() if row.day == day):
+                text = f"Manual review · {assessment.undecided} undecided"
+            elif info.base_state == "NO_RESPONSES":
+                text = "No responses for this date"
+            elif info.base_state == "NO_MATCHES":
+                text = f"No matching students · {info.unknown_responses} unknown"
+            else:
+                text = f"{'Ready for review' if state == 'VALID' else state.replace('_', ' ').title()} · {info.matched_students}/{info.total_students} matched"
+                if info.unknown_responses or info.invalid_responses or info.duplicates:
+                    text += f"\n{info.unknown_responses} unknown · {info.invalid_responses} invalid · {info.duplicates} duplicates"
             if self.compatibility.get(day):
-                text = "Unsupported BIFF8 cells\n" + text
+                text = "Unsupported BIFF8 cells · " + text
             item.setText(text)
-            item.setToolTip("\n".join([*info.issues, *self.compatibility.get(day, ())]))
+            item.setToolTip(f"{day}: {info.received} responses; {info.matched_students}/{info.total_students} students matched; {info.unknown_responses} unknown responses; {info.invalid_responses} invalid; {info.duplicates} duplicates; {info.total_students-info.matched_students} students without a usable response.\n" + "\n".join([*info.issues, *self.compatibility.get(day, ())]))
             manual_mode = self.session and all(row.manual_review for row in self.session.rows.values() if row.day == day)
-            self.date_controls[day][0].setEnabled(info.automatic_allowed or bool(manual_mode))
+            self.date_controls[day][0].setEnabled(self.responses is not None and not self.forms_error and (info.automatic_allowed or bool(manual_mode)))
 
     def selected_days(self):
         return {day for day, controls in self.date_controls.items() if controls[0].isChecked()}
 
     def analyze(self):
-        if not self.template or self.responses is None:
+        if not self.template or self.responses is None or self.forms_error:
             return False
         try:
             configs = self.current_configs()
@@ -412,7 +559,7 @@ class MainWindow(QMainWindow):
                 self.session = ReviewSession(rows)
             self.unmatched = unmatched
         except ValueError as error:
-            self.import_message.setText(str(error))
+            self.set_import_message(str(error), True)
             return False
         self.model = ReviewModel(self.session, self)
         self.proxy = ReviewProxy(self)
@@ -431,10 +578,13 @@ class MainWindow(QMainWindow):
             self.table.setColumnWidth(col, width)
         self.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
         self.filter_rows()
+        self.schedule_notice.hide()
         self.navigate(1)
         return True
 
     def review_manually(self, day=None):
+        if self.forms_error:
+            return False
         day = day if isinstance(day, str) else self.day_filter.currentText()
         if not self.session and not self.analyze():
             return False
@@ -481,6 +631,11 @@ class MainWindow(QMainWindow):
                     message += "\nNo matching attendance responses were found for this date. Automatic absences have been disabled. Review the attendance records manually before exporting." if info.matched_students == 0 else "\nSome responses are invalid or ambiguous. Automatic attendance is disabled; review each record manually."
             if self.compatibility.get(day):
                 message += "\nUnsupported BIFF8 attendance cells: export is blocked for this date."
+            try:
+                if any(row.config != self.current_configs().get(row.day) for row in self.session.rows.values()):
+                    message += "\nClass schedule changed — these results are outdated. Return to Import and analyze again."
+            except ValueError:
+                message += "\nThe class schedule is invalid. Return to Import before exporting."
             self.date_notice.setText(message)
             active = all(row.manual_review for row in self.session.rows.values() if row.day == day)
             self.manual_review_button.setVisible(not info.automatic_allowed and not active)
@@ -554,6 +709,8 @@ class MainWindow(QMainWindow):
         replacements = sum(row.replacing_existing for row in rows)
         self.export_summary.setText(f"Attendance Template: {self.template.path.name}\nSelected dates: {', '.join(day for day in self.template.dates if day in days) or 'None'}\n\n" + "    ·    ".join(f"{name}: {totals[name]}" for name in ["Total Students", "Present", "Late", "Absent"]) + "\n" + "    ·    ".join(f"{name}: {totals[name]}" for name in ["Total Y", "Manual Changes", "Warnings"]) + f"\n\nExisting records replaced in the copy: {replacements}    ·    Unresolved: {unresolved}\nUnmatched Forms responses: {len(self.unmatched)}\n\nCounts are student-date records; Total Students counts unique students.")
         errors = []
+        if self.forms_error:
+            errors.append("A Forms import failed. Select a readable Forms file before exporting.")
         try:
             require_exportable(self.template, list(self.session.rows.values()), days, self.current_configs())
         except ValueError as error:
@@ -577,6 +734,8 @@ class MainWindow(QMainWindow):
         try:
             if not self.destination.text().strip():
                 raise ValueError("Choose an output folder.")
+            if self.forms_error:
+                raise ValueError("A Forms import failed. Select a readable Forms file before exporting.")
             if sha256(self.template.path) != self.template.sha256 or sha256(self.forms_path) != self.forms_hash:
                 raise ValueError("An input changed. Reimport the workbooks before exporting.")
             require_exportable(self.template, list(self.session.rows.values()), self.selected_days(), self.current_configs())
@@ -593,7 +752,7 @@ class MainWindow(QMainWindow):
         finally:
             try:
                 require_exportable(self.template, list(self.session.rows.values()), self.selected_days(), self.current_configs())
-                allowed = not any(self.compatibility.get(day) for day in self.selected_days())
+                allowed = not self.forms_error and not any(self.compatibility.get(day) for day in self.selected_days())
             except ValueError:
                 allowed = False
             self.export_button.setEnabled(allowed)
@@ -606,6 +765,7 @@ class MainWindow(QMainWindow):
         if self.session and self.session.has_manual_work and not self.confirm_discard():
             return False
         self.template = self.responses = self.forms_path = self.forms_hash = self.session = None
+        self.forms_error = False
         self.template_card.display(None)
         self.forms_card.display(None)
         self.rebuild_dates()

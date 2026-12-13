@@ -22,7 +22,7 @@ attendance-transfer = "attendance_transfer.application:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-attendance_transfer = ["resources/*", "resources/licenses/*"]
+attendance_transfer = ["resources/*", "resources/licenses/*", "resources/controls/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

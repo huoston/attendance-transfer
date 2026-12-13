@@ -24,8 +24,9 @@ def create_app():
     palette.setColor(QPalette.ColorRole.Text, QColor("#14243b"))
     palette.setColor(QPalette.ColorRole.Button, QColor("white"))
     palette.setColor(QPalette.ColorRole.ButtonText, QColor("#14243b"))
-    palette.setColor(QPalette.ColorRole.Highlight, QColor("#dbe9f9"))
-    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#12365b"))
+    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+        palette.setColor(group, QPalette.ColorRole.Highlight, QColor("#215B96"))
+        palette.setColor(group, QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
     app.setPalette(palette)
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "resources" / "icon.svg")))
     return app
