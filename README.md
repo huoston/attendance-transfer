@@ -4,7 +4,7 @@ Attendance Transfer is a standalone desktop application for transferring attenda
 
 [![Latest release](https://img.shields.io/github/v/release/huoston/attendance-transfer)](https://github.com/huoston/attendance-transfer/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Desktop CI](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml/badge.svg?branch=codex%2Frelease-v2.0.3)](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml?query=branch%3Acodex%2Frelease-v2.0.3)
+[![Desktop CI](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml/badge.svg?branch=main)](https://github.com/huoston/attendance-transfer/actions/workflows/desktop-ci.yml?query=branch%3Amain)
 
 ## Download
 
