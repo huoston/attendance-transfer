@@ -13,6 +13,7 @@ import xlrd
 
 from ..core.models import ReviewRow, Template
 from ..core.eligibility import require_exportable
+from ..core.minutes import normalize_minutes, raw_equal
 from .biff import patch_stream, verify_stream, workbook_stream
 from .readers import read_forms, read_template, sha256
 
@@ -35,8 +36,10 @@ def authorized_changes(template: Template, rows: list[ReviewRow], days: set[str]
         row.final.validate(row.config.duration)
         if row.source == "Existing":
             continue
-        for col, old, value in zip(template.dates[row.day], row.existing, (row.final.code, row.final.minutes)):
-            if old != value:
+        for index, (col, old, value) in enumerate(zip(template.dates[row.day], row.existing, (row.final.code, row.final.minutes))):
+            parsed = normalize_minutes(old) if index == 1 else None
+            equal = parsed.valid and parsed.value == value if parsed else old == value
+            if not equal:
                 changes[(row.student.row, col)] = value
     return changes
 
@@ -68,7 +71,7 @@ def validate_output(template: Path, output: Path, changes: dict) -> dict:
                 if a.xf_index != b.xf_index:
                     raise ValueError("Cell formatting changed.")
                 expected = changes.get((row, col), a.value) if index == 0 else a.value
-                if b.value != expected:
+                if not raw_equal(b.value, expected):
                     raise ValueError(f"Cell verification failed at sheet {index+1}, R{row+1}C{col+1}.")
                 if (index != 0 or (row, col) not in changes) and a.ctype != b.ctype:
                     raise ValueError("An unauthorized cell type changed.")
@@ -86,7 +89,8 @@ def validate_output(template: Path, output: Path, changes: dict) -> dict:
 def export_attendance(template: Template, rows: list[ReviewRow], days: set[str], folder: Path, forms_path: Path, forms_hash: str, correction_report: bool = False) -> tuple[Path, dict]:
     if sha256(template.path) != template.sha256 or sha256(forms_path) != forms_hash:
         raise ValueError("An input file changed after analysis. Reimport it before exporting.")
-    if read_template(template.path) != template:
+    current_template = read_template(template.path)
+    if (current_template.path, current_template.sha256, current_template.students, current_template.dates, current_template.years) != (template.path, template.sha256, template.students, template.dates, template.years) or current_template.existing.keys() != template.existing.keys() or any(not raw_equal(value, template.existing[key]) for key, value in current_template.existing.items()):
         raise ValueError("Template structure differs from the analysis inputs. Reimport before exporting.")
     changes = authorized_changes(template, rows, days)
     current_responses = tuple(read_forms(forms_path, strict=False))

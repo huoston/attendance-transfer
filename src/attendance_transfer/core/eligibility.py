@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime
 
 from .models import ClassConfig, DateAssessment, DateEvidence, Decision, Response, ReviewRow, Template
+from .minutes import has_existing_record, normalize_minutes, raw_equal
 
 
 def response_issue(response: Response) -> str:
@@ -53,7 +54,7 @@ def date_evidence(template: Template, responses: list[Response] | tuple[Response
             state = "NO_MATCHES"
         else:
             state = "VALID"
-        existing = sum(code not in {"", "--"} or minutes not in {"", "--", 0}
+        existing = sum(has_existing_record(code, minutes)
                        for (student_id, date), (code, minutes) in template.existing.items() if date == day)
         result[day] = DateEvidence(day, len(known), len(received), len(matched), unknown, duplicates, len(invalid), existing, state, tuple(issues))
     return result
@@ -62,9 +63,10 @@ def date_evidence(template: Template, responses: list[Response] | tuple[Response
 def existing_decision(row: ReviewRow) -> Decision | None:
     code, minutes = row.existing
     try:
-        if code not in {"Y", "N"} or isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or int(minutes) != minutes:
+        parsed = normalize_minutes(minutes)
+        if code not in {"Y", "N"} or not parsed.valid:
             return None
-        decision = Decision("Absent" if code == "N" else "Present", int(minutes))
+        decision = Decision("Absent" if code == "N" else "Present", parsed.value)
         decision.validate(row.config.duration)
         return decision
     except (ValueError, TypeError, OverflowError):
@@ -98,7 +100,7 @@ def assess_dates(template: Template, rows: list[ReviewRow], current_configs: dic
             errors.extend(evidence.issues)
         roster = {student.student_id: student for student in template.students}
         for row in selected:
-            if row.student != roster.get(row.student.student_id) or row.existing != template.existing.get(row.key):
+            if row.student != roster.get(row.student.student_id) or not raw_equal(row.existing, template.existing.get(row.key)):
                 errors.append("Student coordinates or existing values do not match the template.")
             if row.config != expected_config or (current_configs is not None and row.config != current_configs.get(day)):
                 errors.append("Class settings changed after analysis; reanalyze before exporting.")

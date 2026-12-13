@@ -6,6 +6,7 @@ from datetime import datetime
 
 from .models import AnalysisContext, ClassConfig, Decision, Response, ReviewRow, Template
 from .eligibility import date_evidence, existing_decision, response_issue
+from .minutes import normalize_minutes
 
 
 def normalize_id(value: object) -> str:
@@ -66,22 +67,23 @@ def build_review(template: Template, responses: list[Response], configs: dict[st
             warnings.extend(evidence[day].issues)
             if len(found) > 1:
                 warnings.append(f"{len(found)} responses; last file row selected; {len(found)-1} discarded")
+            warnings.extend(dict.fromkeys(warning for response in found for warning in response.warnings))
+            row = ReviewRow(student, day, config, found, automatic, old, final, source, warnings, analysis=context)
             if old[0] not in {"", "--"}:
-                try:
-                    if old[0] not in {"Y", "N"} or not isinstance(old[1], (int, float)) or int(old[1]) != old[1]:
-                        raise ValueError()
-                    final = Decision("Absent" if old[0] == "N" else "Present", int(old[1]))
-                    final.validate(config.duration)
+                preserved = existing_decision(row)
+                if preserved is not None:
+                    final = preserved
                     source = "Existing"
                     if automatic and (final.code, final.minutes) != (automatic.code, automatic.minutes):
                         warnings.append("Existing record preserved; compare with automatic")
-                except (ValueError, TypeError, OverflowError):
+                else:
                     final, source = None, "Unresolved"
                     warnings.append("Unknown or invalid existing record: choose an explicit final result")
-            elif old[1] not in {"", "--", 0}:
+            elif normalize_minutes(old[1]).state not in {"empty", "placeholder", "zero"}:
                 final, source = None, "Unresolved"
                 warnings.append("Minutes without an attendance code: review required")
-            rows.append(ReviewRow(student, day, config, found, automatic, old, final, source, warnings, analysis=context))
+            row.final, row.source = final, source
+            rows.append(row)
     return rows, unmatched
 
 

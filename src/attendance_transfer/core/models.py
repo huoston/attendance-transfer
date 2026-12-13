@@ -55,6 +55,7 @@ class Response:
     completed: datetime | None
     row: int
     issue: str = ""
+    warnings: tuple[str, ...] = ()
 
     @property
     def day(self) -> str:
@@ -141,5 +142,6 @@ class ReviewRow:
 
     @property
     def replacing_existing(self) -> bool:
+        from .minutes import same_attendance
         code, minutes = self.existing
-        return bool(self.final and code not in {"", "--"} and (self.final.code, self.final.minutes) != (code, minutes))
+        return bool(self.final and code not in {"", "--"} and not same_attendance(self.existing, self.final.code, self.final.minutes))
