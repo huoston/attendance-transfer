@@ -1,13 +1,29 @@
 # Changelog
 
-## 2.0.2 — compatibility and desktop validation candidate
+## 2.0.2 — 2026-12-13
 
-- Recover complete Forms worksheets whose declared dimensions hide actual rows/columns; normalize required headers conservatively and report specific schema errors.
-- Accept finite integral numeric/text minutes through one semantic normalizer while preserving original bytes for equivalent attendance decisions.
-- Keep invalid, blank, placeholder, and explicit-zero minutes distinct; retain existing per-date, manual-review, provenance, and BIFF8 safeguards.
-- Replace Apply to all dates with an integrated common schedule checkbox, individual schedules, replacement confirmation, stale-result blocking, and preservation of compatible manual decisions.
-- Improve selected-text contrast, visible SVG checkboxes/arrows, file removal states, filename elision, compact import cards/header/date rows, and a fixed Analyze action.
-- Extend the previous 97 cases with 71 additional cases; add rendered-pixel assertions, integrated synthetic workbooks, and explicit Qt offscreen scale simulations. Native physical display settings are not modified or claimed as a full hardware DPI matrix.
+### Added
+
+- Shared and individual class schedules, with replacement confirmation and stale-result protection.
+- Specific workbook validation messages, integrated synthetic fixtures, and rendered control checks.
+- 71 additional test cases, bringing the suite from 97 to 168; Qt offscreen scale simulations.
+- Official Windows x64 and macOS Apple Silicon downloads, installation guides, and checksums.
+
+### Fixed
+
+- Incomplete reading of Forms worksheets with incorrect dimension metadata.
+- Recognition of integral minutes stored as numeric text, without rewriting equivalent cells.
+- Text selection contrast, checkbox visibility, and time/duration arrows.
+- Import layout, file removal states, long filenames, and per-date feedback.
+
+### Preserved
+
+- Manual corrections, Undo/Redo, and compatible decisions after recalculation.
+- Independent per-date validation and protection against unsafe absence inference.
+- Existing attendance, original inputs, and local processing.
+- Conservative BIFF8 byte-preservation safeguards; unsupported structures remain blocked.
+
+The published packages are unchanged artifacts from functional commit `0fda2d622f5a3e70138850b27b03d32f869a5c7a`. Publication changes cover documentation and screenshots. Institutional import approval and physical Mac validation remain pending; packages are not commercially signed or notarized.
 
 ## 2.0.1 — corrective validation candidate
 
@@ -30,4 +46,4 @@
 - Synthetic calculation, regression, workbook, GUI, and packaged smoke checks; native Windows/macOS build workflow.
 - Original project retained under legacy/v1.3 with hashes.
 
-This candidate requires institutional template/import validation. Blank and unsupported BIFF target encodings fail closed; the Mac package is not notarized, and no production readiness claim is made.
+Institutional template/import validation remains necessary. Blank and unsupported BIFF target encodings fail closed; the Mac package is not notarized. Publication does not imply institutional certification.
