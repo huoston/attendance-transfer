@@ -1,26 +1,86 @@
 # User guide
 
-Choose the myTimetable template first and Forms responses second. Drag one local file onto each card or select Choose file. Remove clears only the selection. Invalid content is rejected even if the extension looks correct. The first worksheet must contain the documented schema.
+Attendance Transfer follows three steps: Import, Review, and Export. Processing is local. Original inputs remain unchanged, and you decide the final attendance values.
 
-The session table lets you choose dates and assign individual start times and durations. Use the same schedule for all dates is checked by default. Changing the common start/duration updates every date without changing export selections. Uncheck it to edit individual schedules, starting from the current values. Rechecking after individual changes requires Replace schedules confirmation; Cancel preserves them. With one date, the checkbox is hidden and the common controls edit that date directly. Only dates with at least one matching student and no invalid or ambiguous responses are selected initially. The date evidence separates known students without a response from unknown student responses and invalid rows. No-match and empty dates stay available for inspection, with automatic attendance disabled. Select Analyze Attendance after changing session times.
+## 1. Import your files
 
-For a date without usable matches, choose **Review manually**. No absence is inferred: unanswered records remain **Needs review / Undecided**, while official existing records are preserved. Assign Present/Late with positive minutes or explicitly choose Absent with zero minutes. All applicable records must have valid final decisions before this date becomes **Manually Confirmed** and exportable. A confirmation in one date does not authorize another date. Cancel manual review requires confirmation and restores the preserved baseline; Undo can recover the cancelled decisions.
+Download a genuine BIFF8 **.xls** template from myTimetable and export Forms responses as **.xlsx**. Keep backups. Choose the template first and responses second, using **Choose file…** or dragging one local file onto each card. **Remove** clears a selection without deleting the file.
 
-Review shows every student for the chosen date. Present and Late are separate categories; Total Y includes both. Counts cover the whole date before search/category filters. In the export summary, attendance counts cover student-date records, while Total Students is a unique student count.
+The first Forms worksheet requires unique Email, Start time, and Completion time headers. Identity comes from the institutional email ID. A declared student-number field may produce a discrepancy warning but never replaces that identity. See [workbook compatibility](workbook-compatibility.md).
 
-Double-click Attendance Status or Minutes, or select a row and choose Review decision. The latter compares the existing result with the automatic calculation and permits selecting another Forms response. A present student may receive fewer minutes for early departure without becoming Late. Absent sets minutes to zero; changing an absent student to Present offers the full duration. No timestamp is invented for a manual correction.
+### Class schedule
 
-Use the optional reason field for explanations. It is not written into the official workbook. For a valid automatic date, Reset to automatic explicitly adopts the original automatic result, even over an existing record. For a date without reliable matches, reset restores a valid existing official record or an undecided result; it never creates an automatic absence. Reset all requires confirmation and clears manual decisions. Use Undo/Redo or the platform shortcuts to recover decisions. Unknown existing records block export until you choose a valid final result. Known existing Y/N records are preserved by default.
+Enter **Start time** and **Class duration**. The end time updates automatically.
 
-Returning to Import retains compatible corrections on recalculation. A shorter duration that invalidates a correction is rejected. Replacing input files or starting a new transfer requires confirmation when manual decisions exist. Closing with manual decisions also requests confirmation. Decisions are not saved between application sessions.
+- Keep **Use the same schedule for all dates** checked for a common schedule. Changes apply to every date without changing export selections.
+- Uncheck it to edit individual dates, starting from current values.
+- Rechecking after individual changes requires **Replace schedules** confirmation. **Cancel** preserves the individual settings.
+- With one date, the checkbox is hidden and the common controls edit that session directly.
 
-Review unmatched response details before export. Unknown students are never added automatically. In Export choose a local NTFS/APFS output folder. The default is Downloads/Attendance Transfer/Output. Optional folder persistence stores only the folder. The correction report is a separate UTF-8 CSV, off by default, containing academic information. Protect it under your institution's policy.
+Only dates with usable matching students and no blocking issues are selected initially. Review each date's received responses, matching IDs, unknown students, duplicates, and invalid rows. Select **Analyze Attendance**.
 
-If any selected date is blocked, no workbook is published. Deselect it to export only eligible dates, or finish its explicit manual review. Unsupported BIFF8 attendance cells are reported on Import before editing.
+## 2. Review attendance
 
-A validated copy gets a unique timestamped name. Open file/folder are explicit actions. Upload to myTimetable is always your own institutional step. Test institutional import on an approved small sample first; this project does not claim certified import compatibility.
+Choose a date and inspect check-in, status, minutes, source, and warnings. Search, sort, and filter without changing which student a correction belongs to. Present and Late are separate categories; **Total Y** includes both. Counts cover the whole date before filters.
 
+### Calculation example
 
-After a schedule change, results are explicitly marked outdated and export is blocked until Analyze Attendance is run again. Compatible manual decisions survive; decisions that exceed a new duration are reported and retained until resolved. Remove is disabled when a card has no file. Failed imports are distinct from a date with no responses; a failed Forms replacement must be resolved before analysis/export. Long file names are elided with their extension retained and a full-path tooltip.
+Forms **Completion time** is the check-in used for calculation. **Start time** associates a response with its template date. For a fictional 13:00 class lasting 180 minutes:
 
-Forms dimension metadata is recovered automatically without resaving your file. Valid minutes stored as text in an official template are preserved when the final academic result is equivalent. See workbook-compatibility.md.
+| Check-in | Status | Attendance minutes | Export code |
+|---|---|---:|---|
+| 12:55 | Present | 180 | Y |
+| 13:00 | Present | 180 | Y |
+| 13:15 | Late | 165 | Y |
+| 14:00 | Late | 120 | Y |
+| 16:00 | Absent | 0 | N |
+
+During class, the integer part of elapsed minutes is deducted. 13:15:30 also gives 165 minutes. Check-in at or after the end gives Absent and zero minutes.
+
+### Duplicate and unmatched responses
+
+The last response in file order is selected by default for each student and date. **Review decision…** lets you inspect alternatives and select another usable response. **Unmatched responses…** shows IDs absent from the template. Unknown students are never added automatically.
+
+Cross-day or reversed timestamps and ambiguous years block automatic attendance on affected dates. An uninterpretable Start time blocks the input because its date cannot be reliably assigned. No missing timestamp is invented.
+
+### Dates without usable matching responses
+
+A date without responses or usable matching students does not automatically create absences. Valid existing official records remain preserved; unanswered records stay **Needs review / Undecided**.
+
+Choose **Review manually** to decide explicitly. Assign Present or Late with positive integer minutes, or Absent with zero. Every applicable record must have a valid final decision before the date becomes **Manually Confirmed** and exportable. Confirming one date does not authorize another. Alternatively, exclude that date from export.
+
+Canceling manual review requires confirmation and restores the preserved baseline. Undo can recover canceled decisions.
+
+## Manual corrections
+
+Double-click **Attendance Status** or **Minutes**, or select **Review decision…**. Compare the existing and automatic results, then set final status and minutes. A present student may receive fewer minutes for early departure without becoming Late. Absent sets minutes to zero; changing Absent to Present offers the full duration. The instructor retains the final decision.
+
+An optional reason stays out of the official workbook. If you enable the separate correction CSV, protect it as attendance data.
+
+### Existing records, reset, and history
+
+Known existing Y/N records are preserved by default. Integral text minutes are interpreted consistently; equivalent values are not rewritten. Unsupported existing decisions block export until resolved.
+
+For a valid automatic date, **Reset to automatic** explicitly adopts the calculated result, including over an existing record. Without reliable matches, reset restores a valid existing record or an undecided result; it never creates an automatic absence. **Reset all manual changes** requires confirmation. **Undo** and **Redo** recover decisions during the session.
+
+### Changing files or schedules
+
+After changing a schedule, results become outdated and export is blocked until **Analyze Attendance** runs again. Compatible manual decisions survive. Decisions exceeding the new duration are reported and retained until resolved.
+
+Replacing files, starting a new transfer, or closing with manual changes requires confirmation. A failed Forms replacement must be resolved before analysis/export. Decisions are not saved between application sessions.
+
+## 3. Export the workbook
+
+Select **Continue to export** and check dates and summary. Attendance counts cover student-date records; Total Students is a unique student count.
+
+Choose a local output folder. The default is **Downloads/Attendance Transfer/Output**. The application remembers only this folder if requested. Export requires atomic hard-link support, such as a suitable local NTFS/APFS folder. Some network, cloud, FAT, and exFAT locations may be rejected.
+
+**Export correction report** is off by default. It creates a separate UTF-8 CSV with decisions and any reasons. Store it under your institution's policies.
+
+Select **Export Attendance**. The new BIFF8 workbook is independently reread, and bytes outside authorized changes are checked. A uniquely named copy is published without replacing earlier files.
+
+If any selected date is blocked, no workbook is published. Deselect that date or finish its explicit manual review. Unsupported BIFF8 target structures remain blocked even after manual correction; see [Excel safeguards](excel-compatibility.md).
+
+Use **Open file** or **Open folder** after success. Review the result before importing into myTimetable. Uploading is your own institutional step; certified import compatibility is not claimed.
+
+See [installation](installation.md), [troubleshooting](troubleshooting.md), and [privacy](privacy.md).

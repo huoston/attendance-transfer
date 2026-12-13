@@ -1,6 +1,6 @@
 # Development and reproduction
 
-Use Python 3.13 x64 on Windows or arm64 on macOS. Runtime and developer requirements are pinned in pyproject.toml. Tested dependency manifests and platform details are included in the audit return package. Do not change the original v1.3 checkout while working on this independent branch.
+Use Python 3.13 x64 on Windows or arm64 on macOS. Runtime and developer requirements are pinned in pyproject.toml. End users should follow the [installation guide](installation.md) and use [GitHub Releases](https://github.com/huoston/attendance-transfer/releases). The original implementation is preserved under legacy/v1.3.
 
 ```powershell
 python -m venv .venv
@@ -35,3 +35,9 @@ The original 55 test cases are retained. Two expectations were updated with expl
 `python scripts/validate_ui_scales.py --output results/scales-unique` runs explicit Qt offscreen simulations at 1, 1.25, 1.5, and 1.75 scale factors. Add `--executable path/to/AttendanceTransfer.exe` to test a bundle, or `--scales 1,2` for a macOS/Retina-size simulation. These are software rendering tests; they do not change OS display settings and are not claims of physical hardware tests. Each child run preserves its manifest, metrics, screenshots, and synthetic outputs.
 
 Fixtures are generated in tests/compatibility_fixtures.py. Only those synthetic XLSX files have their XML dimension intentionally modified. Never patch XML in real user inputs. The test suite retains the previous 97 cases; one GUI duration-conflict test now explicitly opts out of the common schedule before individual editing, preserving its original safety assertions.
+
+## Release provenance
+
+The official v2.0.2 Release distributes unchanged Windows and macOS packages built from functional commit `0fda2d622f5a3e70138850b27b03d32f869a5c7a` in [Desktop CI run 49063688356](https://github.com/huoston/attendance-transfer/actions/runs/49063688356). Publication commits update documentation and screenshots; application source, production dependencies, and packaging scripts remain equivalent to that build. The annotated tag includes the publication documentation. Later CI builds are validation outputs and do not replace the canonical assets.
+
+The public SHA256SUMS.txt covers the exact two distribution ZIPs. GitHub's automatic source archives describe the tagged source. Do not substitute an outer Actions artifact ZIP for a distribution ZIP or repackage the macOS bundle on Windows.
