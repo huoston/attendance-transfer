@@ -1,0 +1,38 @@
+[
+  {
+    "name": "PySide6-Essentials",
+    "version": "6.12.1",
+    "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+    "source": "See docs/third-party.md"
+  },
+  {
+    "name": "shiboken6",
+    "version": "6.12.1",
+    "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+    "source": "See docs/third-party.md"
+  },
+  {
+    "name": "openpyxl",
+    "version": "3.1.5",
+    "license": "MIT",
+    "source": "https://openpyxl.readthedocs.io"
+  },
+  {
+    "name": "et-xmlfile",
+    "version": "2.0.0",
+    "license": "MIT",
+    "source": "https://foss.heptapod.net/openpyxl/et_xmlfile"
+  },
+  {
+    "name": "xlrd",
+    "version": "2.0.2",
+    "license": "BSD",
+    "source": "http://www.python-excel.org/"
+  },
+  {
+    "name": "olefile",
+    "version": "0.47",
+    "license": "BSD",
+    "source": "https://www.decalage.info/python/olefileio"
+  }
+]
