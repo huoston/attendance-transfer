@@ -6,7 +6,7 @@ The Forms first sheet requires unique Email, Start time, and Completion time hea
 
 Strict ingestion rejects problematic records. Inspection retains the original row. Invalid Start times block export across possible dates until resolved. A cross-day response can affect either date. An explicit exclusion can leave attendance pending. Empty Forms sheets with valid headers are available for manual review without automatic absences.
 
-The writer preserves the entire compound file and changes supported existing BIFF cell records only. LABELSST and RK records of 10-byte payload, supported LABEL records, NUMBER minute cells, and MULRK minute members are supported. Empty/BLANK/MULBLANK attendance cells, formula targets, incompatible record sizes, and digitally signed workbooks are blocked. Do not manually alter a production template merely to bypass this safeguard; submit a de-identified structural example for a writer extension.
+The writer preserves the entire compound file and changes supported existing BIFF cell records only. LABELSST and RK records of 10-byte payload, supported LABEL records, NUMBER minute cells, and MULRK minute members are supported. Unallocated or unsupported blank attendance cells, formula targets, incompatible record sizes, and digitally signed workbooks are blocked. Do not manually alter a production template merely to bypass this safeguard; submit a de-identified structural example for a writer extension.
 
 xlwt/xlutils were evaluated as the legacy strategy and retained only for fixture generation/regression testing. Rebuilding a workbook with them cannot guarantee preservation of formulas, drawings, and arbitrary BIFF features. V2 therefore uses bounded raw-record edits and validates every byte against the expected patch. Independent xlrd rereading checks target values, all other cell values/types, sheet order/names, dimensions, merged cells, and XF indexes. Raw-byte preservation covers styles, fonts, widths, heights, formulas, borders, and other streams that are not fully represented by xlrd.
 
@@ -19,3 +19,7 @@ In 2.0.1, preflight is conservative: a date with any unsupported attendance targ
 
 
 Version 2.0.2 recovers under-declared worksheet dimensions in the streaming Forms reader and accepts existing ASCII digit-string minutes semantically. This never rescues malformed content or rewrites equivalent text cells. See workbook-compatibility.md for the exact normalization boundary and raw-byte guarantees.
+
+## Paired blank attendance cells in 2.0.5
+
+The writer can expand two adjacent formatted blanks stored together as one MULBLANK for Code and Minutes. This path requires a single indexed worksheet with one row block (up to 32 ROW records) and a regular Workbook stream in a version 3 compound file with a single FAT sector and sufficient capacity. It preserves the two XF style indexes, adjusts INDEX and DBCELL offsets, and verifies the generated file before publication. Standalone blanks, longer blank runs and unsupported containers still fail closed. A successful local export does not confirm acceptance by the institutional importer.

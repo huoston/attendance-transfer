@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.5 — Unreleased
+
+- Export paired formatted blanks in supported indexed BIFF8 attendance sheets. Preserve styles and rebuild row offsets before validating the output.
+
 ## 2.0.4 — 2026-12-16
 
 - Recognize RMIT student addresses in Vietnam and Australia. Keep leading zeros in text IDs and require explicit resolution when two identifiers disagree.

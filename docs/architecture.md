@@ -1,6 +1,6 @@
 # Architecture
 
-Attendance Transfer uses Python, PySide6 Essentials/Qt Widgets, openpyxl for read-only XLSX ingestion, xlrd for independent BIFF8 reading, and olefile for same-length compound-stream updates. PyInstaller builds native portable distributions. Excel automation and web servers are unnecessary.
+Attendance Transfer uses Python, PySide6 Essentials/Qt Widgets, openpyxl for read-only XLSX ingestion, xlrd for independent BIFF8 reading, and olefile for compound-stream access. PyInstaller builds native portable distributions. Excel automation and web servers are unnecessary.
 
 core/models.py defines immutable decisions and class settings. core/attendance.py contains normalization, the legacy-compatible pure calculation, deterministic response grouping, protected existing records, and undo/redo snapshots keyed by student ID and template date. UI sorting cannot change workbook row identity.
 
@@ -10,7 +10,7 @@ excel/readers.py retains original identity fields and independent timestamp erro
 
 AnalysisContext retains raw responses and immutable row-number resolutions. Exclusions require reasons. The writer compares original inputs, validates resolutions against enrollment and local time evidence, and verifies manual authority before patching. Session history copies mutable decisions and shares read-only response data. Import checkboxes are the export selection. The review date is independent.
 
-Read-only preflight checks the attendance target encodings on Import; it never rewrites a template. BLANK/MULBLANK are recognized and reported before manual work.
+Read-only preflight checks the attendance target encodings on Import; it never rewrites a template. See the paired blank support limits in excel-compatibility.md.
 
 excel/biff.py parses the worksheet directory and existing target records. It supports LABELSST, compatible LABEL, RK, NUMBER, and numeric members of MULRK. Every replacement has exactly the original length and preserves the cell XF index. The SST is never mutated, so shared strings outside the attendance area remain intact. Formula target cells, blank cells requiring expansion, unsupported record sizes, encrypted workbooks, and signed workbooks are blocked.
 
