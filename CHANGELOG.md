@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.5 — Unreleased
+## 2.0.5 — 2026-12-16
 
 - Export paired formatted blanks in supported indexed BIFF8 attendance sheets. Preserve styles and rebuild row offsets before validating the output.
 
