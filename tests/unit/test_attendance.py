@@ -29,7 +29,7 @@ def test_custom_duration_and_end():
 
 @pytest.mark.parametrize("raw", ["S0000001", "s0000001", 1, 1.0, " 0000001 "])
 def test_id_equivalence(raw):
-    assert normalize_id(raw) == "1"
+    assert normalize_id(raw) == ("0000001" if isinstance(raw, str) else "1")
 
 
 @pytest.mark.parametrize("raw", [None, "name", "12.3", -1, True, 1.5])
@@ -40,7 +40,7 @@ def test_id_rejection(raw):
 
 @pytest.mark.parametrize("email", ["S0000001@rmit.edu.vn", "s0000001@RMIT.EDU.VN", " 0000001@rmit.edu.vn "])
 def test_email(email):
-    assert email_id(email) == "1"
+    assert email_id(email) == "0000001"
 
 
 @pytest.mark.parametrize("email", ["1", "1@example.com", "person@rmit.edu.vn", None, "1@@rmit.edu.vn"])

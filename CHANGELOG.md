@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.4 — 2026-12-16
+
+- Recognize RMIT student addresses in Vietnam and Australia. Keep leading zeros in text IDs and require explicit resolution when two identifiers disagree.
+- Detect sessions from Forms timestamps, open the most recent relevant date, and synchronize export selections in Import and Review.
+- Preserve independent calculations when a response is uncertain. Match or exclude individual rows, undo a resolution, and recalculate without reimporting.
+- Show blocked dates, unresolved records, and the next action in Export. Preserve historical decisions and recheck BIFF8 support before writing.
+- Add a 21-student regression to both native applications and index responses once per validation pass.
+
 ## 2.0.3 — 2026-12-13
 
 - Show an animated activity bar beneath the header during workbook checks, analysis and export. The bar turns green on success.

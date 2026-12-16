@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from tests.factories import make_inputs,make_critical_inputs
+from tests.factories import make_inputs, make_critical_inputs, make_international_inputs
 from tests.compatibility_fixtures import make_compatibility_inputs
 
 
@@ -26,6 +26,7 @@ def main():
     for value in args.scales.split(','):
         target=folder/('scale_'+value.replace('.','_'))
         target.mkdir()
+        make_international_inputs(target/'incident')
         make_inputs(target/'inputs')
         make_critical_inputs(target/'critical/inputs')
         make_compatibility_inputs(target/'compatibility/inputs')

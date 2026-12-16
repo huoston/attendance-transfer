@@ -1,5 +1,6 @@
 """Three-step desktop workflow. Academic data lives only in memory."""
 
+from collections import Counter
 from datetime import time
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from ..excel.biff import preflight_template
 from ..excel.readers import read_forms, read_template, sha256
 from ..excel.writer import export_attendance
 from .activity import Activity, compute, processing
-from .dialogs import CorrectionDialog
+from .dialogs import CorrectionDialog, ResponseDialog
 from .review_table import DecisionDelegate, ReviewModel, ReviewProxy
 from .theme import STYLE
 from .. import __version__
@@ -121,7 +122,8 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(STYLE)
         self.settings = QSettings(str(settings_path), QSettings.Format.IniFormat) if settings_path else QSettings("AttendanceTransfer", "Desktop")
         self.template = self.forms_path = self.responses = self.forms_hash = self.session = None
-        self.unmatched = []
+        self.evidence = {}
+        self.explicit_dates = set()
         self.output = None
         self.last_validation = None
         self.date_controls = {}
@@ -144,6 +146,7 @@ class MainWindow(QMainWindow):
         bar.addWidget(label("Attendance Transfer", "brand"))
         bar.addStretch()
         self.status_label = label(f"LOCAL PROCESSING  ·  {__version__}", "eyebrow")
+        self.status_label.setWordWrap(False)
         bar.addWidget(self.status_label)
         self.activity = Activity(header)
         root.addWidget(header)
@@ -244,16 +247,20 @@ class MainWindow(QMainWindow):
         self.schedule_notice = label("", "muted")
         self.schedule_notice.hide()
         layout.addWidget(self.schedule_notice)
-        layout.addWidget(label("SESSION SETTINGS", "eyebrow"))
+        self.detected = label("SESSION SETTINGS", "eyebrow")
+        layout.addWidget(self.detected)
         self.dates_table = QTableWidget(0, 6)
-        self.dates_table.setHorizontalHeaderLabels(["Export this date", "Template date (D/M)", "Class start", "Duration (minutes)", "Date evidence", "Manual review"])
+        self.dates_table.setHorizontalHeaderLabels(["Export", "Date (D/M)", "Start", "Minutes", "Responses and status", "Manual review"])
         self.dates_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         for column in (0, 1, 2, 3, 5):
             self.dates_table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self.dates_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
+        self.dates_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        self.dates_table.setColumnWidth(0, 103)
         self.dates_table.setColumnWidth(5, 175)
+        self.dates_table.horizontalHeader().setMinimumSectionSize(90)
         self.dates_table.verticalHeader().hide()
-        self.dates_table.setMinimumHeight(110)
+        self.dates_table.setMinimumHeight(190)
         layout.addWidget(self.dates_table, 1)
         self.import_message = label("Choose both workbooks to continue. Only eligible dates can be exported.", "muted")
         layout.addWidget(self.import_message)
@@ -284,10 +291,13 @@ class MainWindow(QMainWindow):
         self.day_filter = QComboBox()
         self.day_filter.setAccessibleName("Review date")
         self.category_filter = QComboBox()
-        self.category_filter.addItems(["All Students", "Present", "Late", "Absent", "Manual Changes", "Warnings", "Duplicate Responses", "Undecided"])
+        self.category_filter.addItems(["All Students", "Present", "Late", "Absent", "Manual Changes", "Warnings", "Duplicate Responses", "Undecided", "Needs Review", "Existing Records"])
         filters.addWidget(self.search, 1)
         filters.addWidget(self.day_filter)
         filters.addWidget(self.category_filter)
+        self.include_date = QCheckBox("Include this date in export")
+        self.include_date.toggled.connect(self.include_current)
+        filters.addWidget(self.include_date)
         self.search.textChanged.connect(self.filter_rows)
         self.day_filter.currentTextChanged.connect(self.filter_rows)
         self.category_filter.currentTextChanged.connect(self.filter_rows)
@@ -312,16 +322,18 @@ class MainWindow(QMainWindow):
         actions.addWidget(button("Redo", self.redo))
         actions.addWidget(button("Reset all manual changes", self.reset_all))
         actions.addStretch()
-        actions.addWidget(button("Unmatched responses…", self.show_unmatched))
+        actions.addWidget(button("Resolve responses…", self.show_unmatched))
         layout.addLayout(actions)
         navigation = QHBoxLayout()
         navigation.addWidget(button("Back to import", lambda: self.navigate(0)))
+        navigation.addWidget(button("Recalculate", self.analyze))
         navigation.addStretch()
         navigation.addWidget(button("Continue to export", self.prepare_export, True))
         layout.addLayout(navigation)
 
     def make_export(self):
-        layout = self.page("Ready for your records.", "Review the selected dates and destination. The original workbooks are always preserved.")
+        layout = self.page("Review export", "Review the selected dates and destination. The original workbooks are always preserved.")
+        self.export_title = layout.itemAt(0).widget()
         self.export_summary = label("")
         self.export_summary.setObjectName("card")
         self.export_summary.setStyleSheet("background:white;padding:24px;border-radius:10px;font-size:15px")
@@ -349,7 +361,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.success_actions)
         self.success_actions.hide()
         actions = QHBoxLayout()
-        actions.addWidget(button("Back to review", lambda: self.navigate(1)))
+        actions.addWidget(button("Review attendance", lambda: self.navigate(1)))
+        actions.addWidget(button("Select dates", lambda: self.navigate(0)))
+        actions.addWidget(button("Resolve responses…", self.show_unmatched))
         actions.addStretch()
         self.export_button = button("Export Attendance", self.export, True)
         actions.addWidget(self.export_button)
@@ -437,7 +451,7 @@ class MainWindow(QMainWindow):
         self.import_message.style().polish(self.import_message)
 
     def confirm_discard(self):
-        return QMessageBox.question(self, "Discard manual decisions?", "This action discards manual attendance decisions. Continue?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+        return QMessageBox.question(self, "Discard manual decisions?", "This action discards attendance edits and response resolutions. Continue?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
     @processing("Checking workbook…")
     def load_input(self, kind, path):
@@ -458,7 +472,9 @@ class MainWindow(QMainWindow):
                 self.refresh_date_labels()
             self.set_import_message(str(error) if isinstance(error, ValueError) else "Cannot read this workbook. Check its format, permissions, and contents.", True)
             return False
-        self.session = None
+        self.session = self.stats_session = None
+        self.table.setModel(None)
+        self.explicit_dates.clear()
         if kind == "template":
             self.template = value
             self.compatibility = compatibility
@@ -480,15 +496,23 @@ class MainWindow(QMainWindow):
         previous = {day:(start.time(), duration.value()) for day, (_,start,duration) in self.date_controls.items()} if preserve_schedule else {}
         self.date_controls = {}
         self.date_labels = {}
+        self.detected.setText("SESSION SETTINGS")
         self.dates_table.setRowCount(len(self.template.dates) if self.template else 0)
         if not self.template:
             return
         self.same_schedule.setVisible(len(self.template.dates) > 1)
-        evidence = date_evidence(self.template, self.responses or [])
+        self.evidence = compute(lambda: date_evidence(self.template, self.responses or []))
+        outside = Counter(r.started.strftime("%d %b %Y") if r.started else "Unknown date"
+                          for r in self.responses or [] if r.day not in self.template.dates)
+        self.outside = ", ".join(f"{date} ({count})" for date, count in outside.items())
+        self.preferred_day = max(self.template.dates, key=lambda day: (
+            self.evidence[day].latest is not None, self.evidence[day].latest))
+        self.manual_buttons = {}
         for row, day in enumerate(self.template.dates):
             check = QCheckBox("Export")
-            allowed = evidence[day].automatic_allowed
-            check.setChecked(allowed and not self.compatibility.get(day))
+            allowed = self.evidence[day].automatic_allowed
+            check.setChecked(self.default_selection(day))
+            check.toggled.connect(lambda checked, key=day: self.selection_changed(key))
             check.setEnabled(allowed)
             old_start, old_duration = previous.get(day, (self.common_start.time(), self.common_duration.value()))
             start = QTimeEdit(old_start)
@@ -509,12 +533,39 @@ class MainWindow(QMainWindow):
             manual = button("Review manually", lambda checked=False, selected=day: self.review_manually(selected))
             manual.setEnabled(not allowed)
             self.dates_table.setCellWidget(row, 5, table_control(manual))
-            self.dates_table.setRowHeight(row, 48)
+            self.manual_buttons[day] = manual
+            self.dates_table.setRowHeight(row, 52)
             start.timeChanged.connect(self.individual_schedule_changed)
             duration.valueChanged.connect(self.individual_schedule_changed)
             manual.setEnabled(not allowed and self.responses is not None and not self.forms_error)
         self.schedule_mode_changed(self.same_schedule.isChecked())
         self.refresh_date_labels()
+        self.dates_table.scrollToItem(self.dates_table.item(list(self.template.dates).index(self.preferred_day), 1),
+                                     QAbstractItemView.ScrollHint.PositionAtCenter)
+
+    def default_selection(self, day):
+        info = self.evidence[day]
+        return info.automatic_allowed and info.existing_records < info.total_students and not self.compatibility.get(day)
+
+    def selection_changed(self, day):
+        self.explicit_dates.add(day)
+        self.sync_selection()
+        if self.stack.currentIndex() == 2 and self.session:
+            self.prepare_export()
+
+    def include_current(self, checked):
+        day = self.day_filter.currentText()
+        if day in self.date_controls:
+            self.date_controls[day][0].setChecked(checked)
+
+    def sync_selection(self):
+        day = self.day_filter.currentText()
+        if day in self.date_controls:
+            check = self.date_controls[day][0]
+            self.include_date.blockSignals(True)
+            self.include_date.setChecked(check.isChecked())
+            self.include_date.setEnabled(check.isEnabled())
+            self.include_date.blockSignals(False)
 
     def current_configs(self):
         return {day: ClassConfig(time(start.time().hour(), start.time().minute()), duration.value()) for day, (_, start, duration) in self.date_controls.items()}
@@ -522,8 +573,27 @@ class MainWindow(QMainWindow):
     def refresh_date_labels(self):
         if not self.template:
             return
-        evidence = date_evidence(self.template, self.responses or [])
-        assessments = assess_dates(self.template, list(self.session.rows.values())) if self.session else {}
+        assessments = {}
+        if self.session:
+            rows = list(self.session.rows.values())
+            assessments = compute(lambda: assess_dates(self.template, rows))
+            for day, item in assessments.items():
+                if day not in self.explicit_dates and self.evidence[day].automatic_allowed != item.evidence.automatic_allowed:
+                    check = self.date_controls[day][0]
+                    self.evidence[day] = item.evidence
+                    check.blockSignals(True)
+                    check.setChecked(self.default_selection(day))
+                    check.blockSignals(False)
+            self.evidence = {day: item.evidence for day, item in assessments.items()}
+        evidence = self.evidence
+        if self.responses is not None and not self.forms_error:
+            parts = [f"{info.latest:%d %b %Y} · {info.received} received · {info.matched_students}/{info.total_students} matched · {info.total_students-info.matched_students} without a match"
+                     for info in evidence.values() if info.latest]
+            if self.outside:
+                parts.append(f"Date not found in template: {self.outside}")
+            self.detected.setText("   |   ".join(parts) or "No responses")
+        else:
+            self.detected.setText("SESSION SETTINGS")
         for day, item in self.date_labels.items():
             info = evidence[day]
             assessment = assessments.get(day)
@@ -544,12 +614,23 @@ class MainWindow(QMainWindow):
                 text = f"{'Ready for review' if state == 'VALID' else state.replace('_', ' ').title()} · {info.matched_students}/{info.total_students} matched"
                 if info.unknown_responses or info.invalid_responses or info.duplicates:
                     text += f"\n{info.unknown_responses} unknown · {info.invalid_responses} invalid · {info.duplicates} duplicates"
+            if info.existing_records and self.responses is not None and not self.forms_error:
+                text += f" · {info.existing_records} existing"
+            if info.year_issue:
+                text = "Unsupported date · check year"
+            elif info.excluded:
+                text += f" · {info.excluded} excluded"
             if self.compatibility.get(day):
                 text = "Unsupported BIFF8 cells · " + text
             item.setText(text)
             item.setToolTip(f"{day}: {info.received} responses; {info.matched_students}/{info.total_students} students matched; {info.unknown_responses} unknown responses; {info.invalid_responses} invalid; {info.duplicates} duplicates; {info.total_students-info.matched_students} students without a usable response.\n" + "\n".join([*info.issues, *self.compatibility.get(day, ())]))
             manual_mode = self.session and all(row.manual_review for row in self.session.rows.values() if row.day == day)
-            self.date_controls[day][0].setEnabled(self.responses is not None and not self.forms_error and (info.automatic_allowed or bool(manual_mode)))
+            available = self.responses is not None and not self.forms_error
+            self.manual_buttons[day].setEnabled(available and not info.automatic_allowed and not bool(manual_mode))
+            check = self.date_controls[day][0]
+            check.setEnabled(available and (info.automatic_allowed or bool(manual_mode) or check.isChecked()))
+        self.sync_selection()
+        return assessments
 
     def selected_days(self):
         return {day for day, controls in self.date_controls.items() if controls[0].isChecked()}
@@ -560,12 +641,13 @@ class MainWindow(QMainWindow):
             return False
         try:
             configs = self.current_configs()
-            rows, unmatched = compute(lambda: build_review(self.template, self.responses, configs))
+            previous = self.day_filter.currentText() if self.session else self.preferred_day
+            actions = self.session.context.resolutions if self.session else ()
+            rows, _ = compute(lambda: build_review(self.template, self.responses, configs, actions))
             if self.session:
                 self.session.merge_recalculation(rows)
             else:
                 self.session = ReviewSession(rows)
-            self.unmatched = unmatched
         except Exception as error:
             # GUI boundary: unexpected worker failures must not expose source data.
             self.set_import_message(str(error) if isinstance(error, ValueError) else "Analysis failed. Check the workbooks and try again. The original files were preserved.", True)
@@ -579,8 +661,11 @@ class MainWindow(QMainWindow):
         self.table.setItemDelegateForColumn(5, delegate)
         self.model.changed.connect(self.update_stats)
         self.model.invalid.connect(lambda message: QMessageBox.warning(self, "Invalid attendance", message))
+        self.day_filter.blockSignals(True)
         self.day_filter.clear()
         self.day_filter.addItems(self.template.dates)
+        self.day_filter.setCurrentText(previous)
+        self.day_filter.blockSignals(False)
         self.search.clear()
         self.category_filter.setCurrentIndex(0)
         for col, width in enumerate([110, 180, 65, 125, 145, 80, 135, 260, 100]):
@@ -620,35 +705,46 @@ class MainWindow(QMainWindow):
         self.proxy.category = self.category_filter.currentText()
         self.proxy.beginFilterChange()
         self.proxy.endFilterChange()
-        self.update_stats()
+        if getattr(self, "stats_day", None) != self.proxy.day or self.stats_session is not self.session:
+            self.update_stats()
 
     def update_stats(self):
         if self.session:
             totals = self.session.totals({self.day_filter.currentText()})
             self.stats.setText("     ·     ".join(f"{name}  {value}" for name, value in totals.items()))
-            self.refresh_date_labels()
+            assessments = self.refresh_date_labels()
             day = self.day_filter.currentText()
+            self.stats_day, self.stats_session = day, self.session
             if day not in self.template.dates:
                 return
-            assessment = assess_dates(self.template, list(self.session.rows.values()))[day]
+            assessment = assessments[day]
             info = assessment.evidence
             message = f"{day} · {assessment.state.replace('_', ' ').title()} · Responses: {info.received} · Matched: {info.matched_students}/{info.total_students} · Unknown responses: {info.unknown_responses} · Invalid: {info.invalid_responses} · Duplicates: {info.duplicates} · Existing: {info.existing_records} · Manual: {assessment.manual_changes} · Inferred absences: {assessment.inferred_absences} · {assessment.undecided} undecided."
             if not info.automatic_allowed:
-                if assessment.state == "MANUALLY_CONFIRMED":
+                if info.invalid_responses:
+                    message += f"\nChoose Resolve responses. Students affected: {len(info.pending_ids)}. Independent calculations are retained."
+                elif assessment.state == "MANUALLY_CONFIRMED":
                     message += "\nAll records have an explicit decision or a preserved official record. Automatic absences remain disabled."
                 else:
-                    message += "\nNo matching attendance responses were found for this date. Automatic absences have been disabled. Review the attendance records manually before exporting." if info.matched_students == 0 else "\nSome responses are invalid or ambiguous. Automatic attendance is disabled; review each record manually."
+                    message += "\nNo matching attendance responses were found for this date. Automatic absences have been disabled. Review the attendance records manually before exporting." if info.matched_students == 0 else "\nCheck years and exclusions. Review pending attendance manually."
+            if self.outside:
+                message += f"\nNo template date for {self.outside}. No responses were moved."
             if self.compatibility.get(day):
                 message += "\nUnsupported BIFF8 attendance cells: export is blocked for this date."
             try:
-                if any(row.config != self.current_configs().get(row.day) for row in self.session.rows.values()):
+                configs = self.current_configs()
+                if any(row.config != configs.get(row.day) for row in self.session.rows.values()):
                     message += "\nClass schedule changed — these results are outdated. Return to Import and analyze again."
             except ValueError:
                 message += "\nThe class schedule is invalid. Return to Import before exporting."
+            self.date_notice.setStyleSheet("background:#e7f5ef;color:#13573e" if assessment.eligible and not self.compatibility.get(day)
+                                           and not self.schedule_notice.text() and not self.outside else "")
             self.date_notice.setText(message)
             active = all(row.manual_review for row in self.session.rows.values() if row.day == day)
             self.manual_review_button.setVisible(not info.automatic_allowed and not active)
             self.cancel_manual_button.setVisible(active)
+            if self.stack.currentIndex() == 2:
+                self.prepare_export()
 
     def selected_key(self):
         index = self.table.currentIndex()
@@ -685,12 +781,17 @@ class MainWindow(QMainWindow):
             self.model.refresh()
 
     def show_unmatched(self):
-        text = "\n".join(f"Forms row {response.row} · {'Invalid response: ' + response.issue if response.issue else 'Unknown student/date: S' + response.student_id} · {response.day}" for response in self.unmatched)
-        message = QMessageBox(self)
-        message.setWindowTitle("Unmatched Forms responses")
-        message.setText(f"{len(self.unmatched)} unknown or invalid responses require inspection. No students were added and invalid responses never imply absence.")
-        message.setDetailedText(text or "All responses matched.")
-        message.exec()
+        ResponseDialog(self).exec()
+
+    @processing("Resolving responses and recalculating…")
+    def resolve_response(self, number, student_id, reason=""):
+        try:
+            compute(lambda: self.session.resolve(self.template, number, student_id, reason))
+        except Exception as error:
+            self.resolution_error = str(error) if isinstance(error, ValueError) else "Resolution failed. Please try again."
+            return False
+        self.model.refresh()
+        return True
 
     def navigate(self, index):
         if index and not self.session:
@@ -716,17 +817,63 @@ class MainWindow(QMainWindow):
         totals = self.session.totals(days)
         unresolved = sum(row.final is None for row in rows)
         replacements = sum(row.replacing_existing for row in rows)
-        self.export_summary.setText(f"Attendance Template: {self.template.path.name}\nSelected dates: {', '.join(day for day in self.template.dates if day in days) or 'None'}\n\n" + "    ·    ".join(f"{name}: {totals[name]}" for name in ["Total Students", "Present", "Late", "Absent"]) + "\n" + "    ·    ".join(f"{name}: {totals[name]}" for name in ["Total Y", "Manual Changes", "Warnings"]) + f"\n\nExisting records replaced in the copy: {replacements}    ·    Unresolved: {unresolved}\nUnmatched Forms responses: {len(self.unmatched)}\n\nCounts are student-date records; Total Students counts unique students.")
         errors = []
         if self.forms_error:
             errors.append("A Forms import failed. Select a readable Forms file before exporting.")
         try:
-            require_exportable(self.template, list(self.session.rows.values()), days, self.current_configs())
+            configs = self.current_configs()
         except ValueError as error:
             errors.append(str(error))
-        for day in days:
-            if self.compatibility.get(day):
-                errors.append(f"{day}: unsupported BIFF8 attendance cells; choose a compatible template.")
+            configs = None
+        review = list(self.session.rows.values())
+        assessments = compute(lambda: assess_dates(self.template, review, configs))
+        blocked = []
+        actions = self.session.context.resolutions
+        resolved = {action.row for action in actions}
+        pending = {r.row for r in self.responses if r.issue and r.row not in resolved
+                   and (not r.started or r.possible_days & (days or self.template.dates.keys()))}
+        blocked_details = []
+        for day, assessment in assessments.items():
+            info = assessment.evidence
+            if not assessment.eligible or self.compatibility.get(day):
+                if info.received or day in days or self.compatibility.get(day) or info.invalid_responses:
+                    blocked.append(day)
+                    reason = ("unsupported cells" if self.compatibility.get(day) else
+                              "check year" if info.year_issue else
+                              "resolve responses" if info.invalid_responses else
+                              "review attendance")
+                    blocked_details.append(f"{day} · {reason} · {assessment.undecided} undecided")
+                if day in days:
+                    errors.extend(f"{day} · {error}" for error in assessment.errors)
+                    if self.compatibility.get(day):
+                        errors.append(f"{day}: unsupported BIFF8 attendance cells. Choose a compatible template.")
+        if not days:
+            errors.append("Choose Resolve responses, then review the affected dates." if pending else
+                          "Select dates in Import or include a date in Review.")
+        if any(self.compatibility.get(day) for day in days or self.template.dates) and (not days or errors):
+            title = "This workbook contains unsupported attendance cells."
+        elif pending:
+            title = f"Resolve {len(pending)} response{'s' if len(pending) != 1 else ''} before exporting."
+        elif not days:
+            title = "Select at least one attendance date."
+        elif unresolved:
+            title = f"Review {unresolved} unresolved attendance records."
+        elif errors:
+            title = "Review export settings."
+        else:
+            title = "Ready to export."
+        self.export_title.setText(title)
+        if self.outside:
+            blocked_details.append(f"Date not found in template: {self.outside}")
+        matched = sum(bool(action.student_id) for action in actions)
+        selected = ", ".join(day for day in self.template.dates if day in days)
+        self.export_summary.setText(
+            f"Attendance Template: {self.template.path.name}\nSelected dates: {selected or 'None'}    ·    Blocked dates: {', '.join(blocked) or 'None'}\n"
+            f"Total Students: {len(self.template.students)}    ·    Selected student-date records: {len(rows)}\n\n"
+            + "    ·    ".join(f"{name}: {totals[name]}" for name in ["Present", "Late", "Absent", "Total Y"])
+            + f"\nManual changes: {totals['Manual Changes']}    ·    Existing records replaced: {replacements}    ·    Unresolved in selection: {unresolved}"
+            + f"\nForms file: {matched} matched manually    ·    {len(actions)-matched} excluded    ·    Unresolved responses: {sum(bool(r.issue and r.row not in resolved) for r in self.responses)}"
+            + "\n\n" + ("\n".join(blocked_details) or "Only selected dates will be exported."))
         self.export_button.setEnabled(not errors)
         self.success_actions.hide()
         self.export_message.setText("\n".join(errors) if errors else "Review warnings before exporting. Existing records are preserved unless you explicitly changed or reset them.")
@@ -748,21 +895,27 @@ class MainWindow(QMainWindow):
                 raise ValueError("A Forms import failed. Select a readable Forms file before exporting.")
             if compute(lambda: sha256(self.template.path) != self.template.sha256 or sha256(self.forms_path) != self.forms_hash):
                 raise ValueError("An input changed. Reimport the workbooks before exporting.")
-            require_exportable(self.template, list(self.session.rows.values()), self.selected_days(), self.current_configs())
+            configs = self.current_configs()
+            selection = self.selected_days()
+            compute(lambda: require_exportable(self.template, list(self.session.rows.values()), selection, configs))
             arguments = (self.template, list(self.session.rows.values()), self.selected_days(), Path(self.destination.text()), self.forms_path, self.forms_hash, self.correction_report.isChecked())
             self.output, self.last_validation = compute(lambda: export_attendance(*arguments))
             if self.remember_folder.isChecked():
                 self.settings.setValue("output_folder", self.destination.text())
             self.export_message.setText(f"Export complete · Validated BIFF8 workbook\n{self.output}\n{self.last_validation.get('report_warning', '')}")
+            self.export_title.setText("Export complete.")
             self.success_actions.show()
             return True
         except Exception as error:
             # User-facing boundary; no PII-bearing tracebacks or logs are saved.
+            self.export_title.setText("Export blocked.")
             self.export_message.setText(str(error) if isinstance(error, ValueError) else "Export failed. Check local folder permissions, available disk space, and NTFS/APFS support. The original files were preserved.")
             return False
         finally:
             try:
-                require_exportable(self.template, list(self.session.rows.values()), self.selected_days(), self.current_configs())
+                configs = self.current_configs()
+                selection = self.selected_days()
+                compute(lambda: require_exportable(self.template, list(self.session.rows.values()), selection, configs))
                 allowed = not self.forms_error and not any(self.compatibility.get(day) for day in self.selected_days())
             except ValueError:
                 allowed = False
@@ -775,7 +928,7 @@ class MainWindow(QMainWindow):
     def new_transfer(self):
         if self.session and self.session.has_manual_work and not self.confirm_discard():
             return False
-        self.template = self.responses = self.forms_path = self.forms_hash = self.session = None
+        self.template = self.responses = self.forms_path = self.forms_hash = self.session = self.stats_session = None
         self.forms_error = False
         self.template_card.display(None)
         self.forms_card.display(None)

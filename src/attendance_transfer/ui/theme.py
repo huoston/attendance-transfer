@@ -7,6 +7,7 @@ CONTROL_DIRECTORY = Path(__file__).resolve().parents[1] / "resources" / "control
 STYLE = """
 QMainWindow, QDialog { background: #f3f5f8; color: #14243b; }
 QWidget { font-family: 'Segoe UI', 'Helvetica Neue', sans-serif; font-size: 13px; color: #14243b; }
+QScrollArea > QWidget > QWidget { background: #f3f5f8; }
 QLabel#brand { font-size: 23px; font-weight: 700; }
 QLabel#eyebrow { color: #49627c; font-size: 11px; font-weight: 700; }
 QLabel#title { font-size: 28px; font-weight: 700; }
@@ -20,7 +21,7 @@ QPushButton:focus { border: 2px solid #2463b5; }
 QPushButton#primary { background: #16395f; color: white; border: 1px solid #16395f; }
 QPushButton#primary:hover { background: #245080; }
 QPushButton:pressed, QPushButton#primary:pressed { background: #123254; color: white; }
-QPushButton:disabled { background: #e4e9ef; color: #728195; border-color: #d5dde6; }
+QPushButton:disabled { background: #e4e9ef; color: #52647a; border-color: #d5dde6; }
 QPushButton#primary:disabled { background: #e4e9ef; color: #64748b; border-color: #c5cfdb; }
 QLineEdit, QAbstractSpinBox, QComboBox, QTextEdit, QPlainTextEdit { background: white; color: #14243b; border: 1px solid #8295ad; border-radius: 5px; padding: 6px 8px; selection-background-color: #215B96; selection-color: #FFFFFF; }
 QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 2px solid #2463b5; }

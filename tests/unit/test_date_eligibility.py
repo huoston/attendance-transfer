@@ -36,8 +36,12 @@ def test_no_evidence_states_never_infer_absence(inputs, kind, state):
     rows, _ = build_review(template, records, {day:ClassConfig() for day in template.dates})
     info = assess_dates(template, rows)["10/12"]
     assert info.evidence.base_state == state and not info.eligible
-    assert info.inferred_absences == 0
-    assert all(row.final is None for row in rows if row.day == "10/12")
+    assert info.inferred_absences == (3 if kind == "mixed_invalid" else 0)
+    assert next(row for row in rows if row.key == ("9000002", "10/12")).final is None
+    if kind == "mixed_invalid":
+        assert next(row for row in rows if row.key == ("9000001", "10/12")).final.code == "Y"
+    else:
+        assert all(row.final is None for row in rows if row.day == "10/12")
 
 
 def test_counts_distinguish_students_unknown_responses_and_duplicates(inputs):
@@ -116,7 +120,8 @@ def test_cross_day_timestamps_quarantine_both_possible_dates(inputs):
     template = read_template(inputs[0])
     records = [Response("9000001",datetime(2026,12,3,23,59),datetime(2026,12,10,0,1),2),Response("9000002",datetime(2026,12,10,13),datetime(2026,12,10,13),3)]
     rows,_ = build_review(template,records,{day:ClassConfig() for day in template.dates})
-    assert all(row.automatic is None for row in rows)
+    assert all(row.automatic is None for row in rows if row.student.student_id == "9000001")
+    assert next(row for row in rows if row.key == ("9000002", "10/12")).automatic.code == "Y"
     assert all(not assessment.eligible for assessment in assess_dates(template,rows).values())
 
 

@@ -21,6 +21,8 @@ def window_with_inputs(qtbot, tmp_path, inputs):
 def test_sort_filter_edit_and_date_identity(qtbot, tmp_path, inputs, monkeypatch):
     window = window_with_inputs(qtbot, tmp_path, inputs)
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    assert window.day_filter.currentText() == "10/12"
+    window.day_filter.setCurrentText("3/12")
     window.table.sortByColumn(1, Qt.SortOrder.DescendingOrder)
     window.search.setText("9000004")
     assert window.proxy.rowCount() == 1

@@ -14,7 +14,7 @@ import xlrd
 from ..core.models import ReviewRow, Template
 from ..core.eligibility import require_exportable
 from ..core.minutes import normalize_minutes, raw_equal
-from .biff import patch_stream, verify_stream, workbook_stream
+from .biff import preflight_template, patch_stream, verify_stream, workbook_stream
 from .readers import read_forms, read_template, sha256
 
 
@@ -92,9 +92,12 @@ def export_attendance(template: Template, rows: list[ReviewRow], days: set[str],
     current_template = read_template(template.path)
     if (current_template.path, current_template.sha256, current_template.students, current_template.dates, current_template.years) != (template.path, template.sha256, template.students, template.dates, template.years) or current_template.existing.keys() != template.existing.keys() or any(not raw_equal(value, template.existing[key]) for key, value in current_template.existing.items()):
         raise ValueError("Template structure differs from the analysis inputs. Reimport before exporting.")
+    blocked = preflight_template(current_template)
+    if any(blocked.get(day) for day in days):
+        raise ValueError("Unsupported BIFF8 attendance cells. " + " ".join(error for day in days for error in blocked.get(day, ())))
     changes = authorized_changes(template, rows, days)
     current_responses = tuple(read_forms(forms_path, strict=False))
-    if any(row.analysis is None or row.analysis.responses != current_responses for row in rows if row.day in days):
+    if rows[0].analysis.responses != current_responses:
         raise ValueError("Forms contents differ from the analysis inputs. Reanalyze before exporting.")
     stream_name, original_stream = workbook_stream(template.path)
     modified, _ = patch_stream(original_stream, changes)
@@ -141,7 +144,15 @@ def write_corrections(path: Path, rows: list[ReviewRow], days: set[str]):
         return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else text
     with path.open("x", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["Date", "Student ID", "Automatic code", "Automatic minutes", "Existing code", "Existing minutes", "Final code", "Final minutes", "Reason", "Changed at"])
+        writer.writerow(["Date", "Student ID", "Automatic code", "Automatic minutes", "Existing code", "Existing minutes", "Final code", "Final minutes", "Reason", "Changed at", "Forms row", "Action"])
         for row in rows:
-            if row.day in days and row.manual:
-                writer.writerow([safe(value) for value in (row.day, row.student.student_id, row.automatic.code if row.automatic else "", row.automatic.minutes if row.automatic else "", *row.existing, row.final.code, row.final.minutes, row.reason, row.changed_at)])
+            if row.day in days and (row.manual or row.changed_at):
+                writer.writerow([safe(value) for value in (row.day, row.student.student_id, row.automatic.code if row.automatic else "", row.automatic.minutes if row.automatic else "", *row.existing, row.final.code, row.final.minutes, row.reason, row.changed_at, row.responses[row.selected_response].row if row.source == "Selected response" else "", row.source)])
+        context = rows[0].analysis
+        originals = {r.row: r for r in context.responses}
+        for action in context.resolutions:
+            record = originals[action.row]
+            if not record.started or record.possible_days & days:
+                writer.writerow([safe(value) for value in (record.day, action.student_id, "", "", "", "", "", "",
+                                                            action.reason, action.changed_at, action.row,
+                                                            "Matched" if action.student_id else "Excluded")])

@@ -61,12 +61,14 @@ def test_reordered_and_custom_columns_do_not_change_identity(tmp_path):
     order=[6,4,3,2,5,0,1]
     for row in values:
         book.active.append([row[index] for index in order])
-    # Declared student ID disagrees; institutional email remains authoritative.
+    # Conflicts retain both identifiers and require an explicit instructor decision.
     book.active.cell(2,1,"S9701008")
     book.save(forms)
     set_declared_dimension(forms,"A1:A1")
-    records=read_forms(forms)
-    assert records[0].student_id=="9701001" and records[0].warnings
+    with pytest.raises(ValueError, match="Conflicting identifiers"):
+        read_forms(forms)
+    records=read_forms(forms, strict=False)
+    assert records[0].student_id=="9701001" and records[0].declared_id=="9701008" and records[0].issue
 
 
 def test_header_only_and_sparse_rows_remain_safe(tmp_path):
