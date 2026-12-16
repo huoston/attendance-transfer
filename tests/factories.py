@@ -82,3 +82,37 @@ def make_critical_inputs(folder: Path):
             row[0].value = "S9999998@rmit.edu.vn"
     book.save(forms)
     return template, forms
+
+
+def make_international_inputs(folder: Path, *, invalid=False, split=False, historical=False):
+    """Fictional six-session BIFF8 roster and a Forms export with an exchange student."""
+    folder.mkdir(parents=True, exist_ok=True)
+    template, forms = folder / "attendance.xls", folder / "Forms\u00a0responses.xlsx"
+    book = xlwt.Workbook()
+    sheet = book.add_sheet("Attendance")
+    style = xlwt.easyxf("borders: bottom thin; align: horiz center;")
+    for i, date in enumerate(["18/11", "25/11", "02/12", "09/12", "16/12", "23/12"]):
+        col = 2 + 2 * i
+        sheet.write(3, col, date)
+        sheet.write(4, col, "Code")
+        sheet.write(4, col + 1, "Minutes")
+    responses = openpyxl.Workbook()
+    responses.active.append(["Email", "Start time", "Completion time", "Name", "Student ID"])
+    for i in range(21):
+        student, name = 9800001 + i, f"Sample Student {i+1:02d}"
+        sheet.write(5+i, 0, student)
+        sheet.write(5+i, 1, name)
+        for col in range(2, 14, 2):
+            code, minutes = ("Y", "0180") if col < 10 else ("--", "--")
+            sheet.write(5+i, col, code, style)
+            sheet.write(5+i, col+1, minutes, style)
+        if i < 16:
+            day = 9 if historical else (23 if split and i >= 8 else 16)
+            check = datetime(2026, 12, day, 13, i, 30)
+            domain = "student.rmit.edu.au" if i == 3 else "rmit.edu.vn"
+            email = "unverified@example.org" if invalid and i == 3 else f"s{student}@{domain}"
+            responses.active.append([email, check.replace(minute=0, second=0), check, name, student])
+    book.add_sheet("Reference").write(0, 0, xlwt.Formula("2+3"))
+    book.save(str(template))
+    responses.save(forms)
+    return template, forms

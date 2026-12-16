@@ -80,7 +80,9 @@ def test_inspection_counts_invalid_rows_without_inferring_absence(tmp_path,mutat
     evidence=date_evidence(template,records)
     assert evidence['3/12'].invalid_responses==1
     rows,_=build_review(template,records,{day:ClassConfig() for day in template.dates})
-    assert all(row.automatic is None for row in rows if row.day=='3/12')
+    assert next(row for row in rows if row.key == ("9000002", "3/12")).automatic.minutes == 150
+    affected = "9000004" if mutation == "invalid_email" else "9000001"
+    assert next(row for row in rows if row.key == (affected, "3/12")).automatic is None
 
 
 def test_numeric_forms_timestamps_and_explicit_template_year(tmp_path):
@@ -102,10 +104,14 @@ def test_numeric_forms_timestamps_and_explicit_template_year(tmp_path):
     assert all(row.automatic is None for row in rows)
 
 
-def test_unassignable_start_time_blocks_the_entire_input(tmp_path):
+def test_unassignable_start_time_blocks_every_date_until_resolved(tmp_path):
     _,forms=make_inputs(tmp_path/'inputs')
     book=openpyxl.load_workbook(forms)
     book.active.cell(2,2).value=None
     book.save(forms)
     with pytest.raises(ValueError,match='Start time'):
-        read_forms(forms,strict=False)
+        read_forms(forms)
+    from attendance_transfer.core.eligibility import date_evidence
+    records = read_forms(forms, strict=False)
+    assert records[0].started is None
+    assert all(d.invalid_responses == 1 for d in date_evidence(read_template(tmp_path/"inputs/synthetic_template.xls"), records).values())

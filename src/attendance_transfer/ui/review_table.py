@@ -35,11 +35,11 @@ class ReviewModel(QAbstractTableModel):
         values = ["S" + row.student.student_id, row.student.name, row.day,
                   row.completion.strftime("%H:%M:%S") if row.completion else "No response",
                   row.final.status if row.final else "Needs review", row.final.minutes if row.final else "—",
-                  row.source, "; ".join(row.warnings), "Manual" if row.manual else ""]
+                  row.source, "; ".join(row.warnings), "Manual" if row.changed_at else ""]
         if role in {Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole}:
             return values[index.column()]
         if role == Qt.ItemDataRole.ToolTipRole:
-            automatic = f"{row.automatic.code} / {row.automatic.minutes}" if row.automatic else "Disabled for this date"
+            automatic = f"{row.automatic.code} / {row.automatic.minutes}" if row.automatic else "No reliable decision"
             return f"Existing: {row.existing[0]} / {row.existing[1]}\nAutomatic: {automatic}\nReason: {row.reason or 'None'}\n" + "; ".join(row.warnings)
         if role == Qt.ItemDataRole.ForegroundRole and index.column() in {4, 8}:
             color = "#165fa8" if index.column() == 8 else {"Present": "#18734d", "Late": "#8b5800", "Absent": "#a63a43"}.get(values[4], "#a63a43")
@@ -102,7 +102,9 @@ class ReviewProxy(QSortFilterProxyModel):
             "Present": bool(row.final and row.final.status == "Present"),
             "Late": bool(row.final and row.final.status == "Late"),
             "Absent": bool(row.final and row.final.status == "Absent"),
-            "Manual Changes": row.manual,
+            "Manual Changes": bool(row.changed_at),
+            "Needs Review": row.final is None or bool(row.warnings),
+            "Existing Records": row.existing[0] not in {"", "--"},
             "Warnings": bool(row.warnings or row.final is None),
             "Duplicate Responses": len(row.responses) > 1,
             "Undecided": row.final is None,

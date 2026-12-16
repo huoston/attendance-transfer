@@ -51,3 +51,11 @@ The progress implementation was integrated by [PR #2](https://github.com/huoston
 The release packages were rebuilt from functional commit `c2b18750602aa884da4062d5b1939af96921a8a2` in [native CI run 49070936155](https://github.com/huoston/attendance-transfer/actions/runs/49070936155). The tag also includes publication documentation and screenshots; runtime source and packaging scripts remain equivalent to this build. Original and rebuilt packages are retained separately in local validation records.
 
 Tests check worker thread identity, GUI timer heartbeat, real animation pixels, successful fade, failure/retry in all three stages, rejection of overlapping calls, and deferral of close. Synthetic sleep is used only to make worker lifecycle tests deterministic. The published activity screenshot comes from a real read of 25,000 fictional responses with no substituted reader. Rendering simulations do not replace physical Mac or full hardware DPI validation.
+
+## Version 2.0.4 recovery regression
+
+Run `python -m pytest tests/regression/test_international.py -q` for the new cases. Run the full commands above before publishing. The native smoke and scaling scripts generate the six-session fixture automatically.
+
+Earlier tests now expect the latest relevant session, preserve significant leading zeros, and quarantine conflicting IDs. An invalid timestamp holds the known student on possible dates. An unreliable identity holds possible matches and unmatched students. Invalid Start times are inspectable and block export until resolved. Tests verify that these changes retain independent check-ins, reject forced exports and preserve unrelated workbook bytes.
+
+Use the native distribution ZIPs inside the successful post-merge Actions artifacts. Match both build-platform.json revisions to the integrated commit and check the native smoke, scaling, license files and hashes before publishing. Preserve the macOS archive byte for byte.

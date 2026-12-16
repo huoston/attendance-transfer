@@ -8,24 +8,27 @@ Attendance Transfer is a standalone desktop application for transferring attenda
 
 ## Download
 
-Choose the version that matches your computer.
+Download [Attendance Transfer 2.0.4](https://github.com/huoston/attendance-transfer/releases/tag/v2.0.4) for your computer.
 
 | Platform | Architecture | Download |
 |---|---|---|
-| Windows 10 and 11 | x64 | [Download for Windows](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/AttendanceTransfer-2.0.3-Windows-x64.zip) |
-| macOS 15 or later | Apple Silicon | [Download for macOS](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/AttendanceTransfer-2.0.3-macOS-arm64.zip) |
+| Windows 10 and 11 | x64 | [Download for Windows](https://github.com/huoston/attendance-transfer/releases/download/v2.0.4/AttendanceTransfer-2.0.4-Windows-x64.zip) |
+| macOS 15 or later | Apple Silicon | [Download for macOS](https://github.com/huoston/attendance-transfer/releases/download/v2.0.4/AttendanceTransfer-2.0.4-macOS-arm64.zip) |
 
-[View all releases](https://github.com/huoston/attendance-transfer/releases) · [Verify download integrity](https://github.com/huoston/attendance-transfer/releases/download/v2.0.3/SHA256SUMS.txt)
+[View all releases](https://github.com/huoston/attendance-transfer/releases) · [Verify download integrity](https://github.com/huoston/attendance-transfer/releases/download/v2.0.4/SHA256SUMS.txt)
 
 No separate installation of Python or Microsoft Excel is required. Windows 10/11 x64 are supported targets; execution was validated on Windows 11 and a native Windows CI runner. The macOS bundle was validated on a native macOS 15 ARM64 runner. Physical Mac testing and institutional import approval remain pending. Intel Macs and older macOS versions are not supported by this release.
 
-![Importing fictional attendance files in version 2.0.3](docs/images/attendance-transfer-import.png)
+![Importing fictional attendance files in version 2.0.4](docs/images/attendance-transfer-import.png)
 
 *All student records in these screenshots are fictional.*
 
 ## Features
 
 - Import Microsoft Forms responses and myTimetable attendance templates.
+- Match both Vietnamese and Australian RMIT student email formats to the class roster.
+- Detect class dates from Forms and open the most recent relevant session.
+- Resolve individual responses without discarding independent check-ins.
 - Calculate attendance status and minutes, with separate validation for each date.
 - Review students, duplicate submissions, unmatched responses, and existing records.
 - Correct status and minutes manually, with Undo and Redo.
@@ -69,9 +72,11 @@ Enter the start time and duration. Keep **Use the same schedule for all dates** 
 
 ### 3. Review attendance
 
-Select **Analyze Attendance**. Review calculated attendance, existing entries, duplicate submissions, and unmatched responses. Double-click **Attendance Status** or **Minutes**, or select **Review decision…**, to make a correction.
+Select **Analyze Attendance**. Use **Include this date in export** to change the selection without leaving Review. **Resolve responses…** lets you check the original Forms row, match an enrolled student or document an exclusion. Review calculated attendance, existing entries, duplicate submissions, and unmatched responses. Double-click **Attendance Status** or **Minutes**, or select **Review decision…**, to make a correction.
 
 ![Attendance review with fictional student records](docs/images/attendance-transfer-review.png)
+
+![Resolving a fictional response](docs/images/attendance-transfer-resolution.png)
 
 ### 4. Export the completed workbook
 
@@ -117,9 +122,9 @@ Attendance records may contain personal information. Store workbooks and optiona
 
 ## Supported File Formats
 
-Forms input must be a genuine `.xlsx` workbook with unique **Email**, **Start time**, and **Completion time** headers. Student identification uses institutional email addresses. myTimetable input must be genuine BIFF8 `.xls` with the documented attendance layout.
+Forms input must be a genuine `.xlsx` workbook with unique **Email**, **Start time**, and **Completion time** headers. Student identification checks the numeric ID at `rmit.edu.vn` or `student.rmit.edu.au` against the roster. See [identity rules](docs/workbook-compatibility.md). myTimetable input must be genuine BIFF8 `.xls` with the documented attendance layout.
 
-Version 2.0.3 reads Forms worksheets with incorrect dimension metadata and recognizes integral minutes stored as numeric text. Equivalent existing text cells remain unchanged. Unsupported structures are rejected to protect data; empty BIFF8 attendance cells and certain record encodings cannot be rewritten safely. Renaming another format to `.xls` does not make it compatible.
+Version 2.0.4 reads Forms worksheets with incorrect dimension metadata and recognizes integral minutes stored as numeric text. Equivalent existing text cells remain unchanged. Unsupported structures are rejected to protect data; empty BIFF8 attendance cells and certain record encodings cannot be rewritten safely. Renaming another format to `.xls` does not make it compatible.
 
 See [workbook compatibility](docs/workbook-compatibility.md) and [Excel safeguards](docs/excel-compatibility.md). Institutional import acceptance is not certified.
 
@@ -149,7 +154,7 @@ python -m attendance_transfer
 python scripts/run_tests.py --output results/test-run-unique
 ```
 
-The suite contains 178 synthetic unit, integration, regression, and GUI cases. Native Windows and ARM64 macOS CI also checks packaged execution. See the [development guide](docs/development.md), [architecture](docs/architecture.md), and [execution contract](COMPUTE_SPEC.md). The original implementation is preserved in [legacy/v1.3](legacy/v1.3) with a [SHA-256 manifest](legacy/manifest.json).
+The suite contains 210 synthetic unit, integration, regression, and GUI cases. Native Windows and ARM64 macOS CI also checks packaged execution. See the [development guide](docs/development.md), [architecture](docs/architecture.md), and [execution contract](COMPUTE_SPEC.md). The original implementation is preserved in [legacy/v1.3](legacy/v1.3) with a [SHA-256 manifest](legacy/manifest.json).
 
 ## License
 

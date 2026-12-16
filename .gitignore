@@ -82,3 +82,9 @@ environment/
 *.zip
 *.app/
 *.ini
+
+PRIVATE_INPUTS/
+VALIDATION/
+RELEASES/
+GOVERNANCE/
+PUBLICATION/

@@ -51,15 +51,36 @@ class Student:
 @dataclass(frozen=True)
 class Response:
     student_id: str
-    started: datetime
+    started: datetime | None
     completed: datetime | None
     row: int
     issue: str = ""
     warnings: tuple[str, ...] = ()
 
+    email: str = ""
+    name: str = ""
+    declared: str = ""
+    declared_id: str = ""
+    unverified_id: str = ""
+
     @property
     def day(self) -> str:
-        return f"{self.started.day}/{self.started.month}"
+        return f"{self.started.day}/{self.started.month}" if self.started else "Unknown date"
+
+    @property
+    def possible_days(self):
+        dates = {self.day}
+        if self.completed:
+            dates.add(f"{self.completed.day}/{self.completed.month}")
+        return dates
+
+
+@dataclass(frozen=True)
+class Resolution:
+    row: int
+    student_id: str  # Empty for an explicit exclusion.
+    reason: str
+    changed_at: str
 
 
 @dataclass
@@ -80,6 +101,7 @@ class AnalysisContext:
     responses: tuple[Response, ...]
     configs: tuple[tuple[str, ClassConfig], ...]
     template_years: tuple[tuple[str, int], ...] = ()
+    resolutions: tuple[Resolution, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -94,6 +116,13 @@ class DateEvidence:
     existing_records: int
     base_state: str
     issues: tuple[str, ...] = ()
+    pending_ids: frozenset[str] = frozenset()
+    year_issue: bool = False
+    latest: datetime | None = None
+    excluded: int = 0
+
+    def can_calculate(self, student_id: str) -> bool:
+        return bool(self.matched_students and not self.year_issue and student_id not in self.pending_ids)
 
     @property
     def automatic_allowed(self) -> bool:
@@ -127,6 +156,7 @@ class ReviewRow:
     selected_response: int = -1
     analysis: AnalysisContext | None = None
     manual_review: bool = False
+    pending_response: bool = False
 
     @property
     def key(self) -> tuple[str, str]:

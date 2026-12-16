@@ -6,7 +6,8 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTime
+from . import __version__
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 
@@ -39,6 +40,8 @@ def run_smoke(app, folder: Path) -> int:
         capture("02_files_selected.png")
         QTest.mouseClick(window.analyze_button, Qt.MouseButton.LeftButton)
         assert window.session is not None and window.stack.currentIndex() == 1
+        assert window.day_filter.currentText() == "10/12"
+        window.day_filter.setCurrentText("3/12")
         capture("03_review.png")
         window.search.setText("9000004")
         assert window.proxy.rowCount() == 1
@@ -145,6 +148,31 @@ def run_smoke(app, folder: Path) -> int:
         capture("15_corrected_export_success.png")
         from .ui.visual_validation import validate_compatibility_ui
         metrics.update(validate_compatibility_ui(app,window,folder,capture))
+        window.session = None
+        window.new_transfer()
+        window.common_start.setTime(QTime(13, 0))
+        window.common_duration.setValue(180)
+        template = folder / "incident/attendance.xls"
+        forms = folder / "incident/Forms\u00a0responses.xlsx"
+        hashes = sha256(template), sha256(forms)
+        assert window.load_input("template", template) and window.load_input("forms", forms)
+        assert window.responses[3].row == 5 and window.responses[3].email.endswith("@student.rmit.edu.au")
+        assert window.selected_days() == {"16/12"}
+        capture("incident_import.png")
+        assert window.analyze() and window.day_filter.currentText() == "16/12"
+        totals = window.session.totals({"16/12"})
+        assert (totals["Total Students"], totals["Total Y"], totals["Absent"], totals["Unresolved"]) == (21, 16, 5, 0)
+        assert len(window.responses) == window.evidence["16/12"].matched_students == 16
+        capture("incident_review.png")
+        window.prepare_export()
+        window.destination.setText(str(folder / "output"))
+        assert window.export_button.isEnabled() and window.export()
+        sheet = xlrd.open_workbook(window.output).sheet_by_index(0)
+        assert [sheet.cell_value(i, 10) for i in range(5, 26)] == ["Y"] * 16 + ["N"] * 5
+        assert hashes == (sha256(template), sha256(forms))
+        metrics.update(incident=totals, incident_validation=window.last_validation, australian_row=5,
+                       selected_date=window.day_filter.currentText(), originals_intact=True, version=__version__)
+        capture("incident_export.png")
     except Exception:
         # All inputs here are controlled synthetic fixtures, so diagnostic traces
         # are safe in this explicit validation mode only.

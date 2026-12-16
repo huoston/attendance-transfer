@@ -26,7 +26,7 @@ It must be genuine BIFF8 `.xls` with the [documented layout](excel-compatibility
 
 ## Why are some responses unmatched?
 
-The institutional email ID must match a student in the template. Another account, mistyped ID, or student absent from the template may be unmatched. Check **Unmatched responses…** and verify source data. Unknown IDs are never added automatically; typed names do not substitute for email identity.
+The institutional email ID must match a student in the template. Another account, mistyped ID, or student absent from the template may be unmatched. Use **Resolve responses…** to verify an identity, confirm a match or document an exclusion. Invalid timestamps cannot be repaired by changing the student. Unknown IDs are never added automatically; typed names do not substitute for email identity.
 
 ## How are duplicate responses handled?
 

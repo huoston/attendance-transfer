@@ -40,7 +40,10 @@ def parse_timestamp(value: object, field: str, row: int, epoch=openpyxl.utils.da
             raise ValueError(f"Forms row {row}: {field} must include a date, not only a time.")
     elif isinstance(value, str):
         try:
-            result = datetime.fromisoformat(value.strip())
+            text = value.strip()
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}.*", text):
+                raise ValueError
+            result = datetime.fromisoformat(text)
         except ValueError:
             raise ValueError(f"Forms row {row}: {field} must be an Excel date/time or ISO YYYY-MM-DD HH:MM:SS. Ambiguous text dates are not guessed.") from None
     else:
@@ -51,11 +54,7 @@ def parse_timestamp(value: object, field: str, row: int, epoch=openpyxl.utils.da
 
 
 def read_forms(path: Path, *, strict: bool = True) -> list[Response]:
-    """Strict callers fail on bad rows; inspection mode quarantines a known date.
-
-    An unreadable Start time has no safe date association and always blocks the
-    input. Empty but structurally valid Forms can be reviewed manually.
-    """
+    """Inspection retains invalid rows, including unassignable times, for review."""
     if path.suffix.lower() != ".xlsx":
         raise ValueError("Attendance Responses must be an .xlsx workbook.")
     try:
@@ -84,37 +83,56 @@ def read_forms(path: Path, *, strict: bool = True) -> list[Response]:
                 raise ValueError(f"The Forms workbook could not be read because the required {missing[0]} column is missing.")
             raise ValueError(f"The Forms workbook is missing required columns: {', '.join(missing)}.")
         positions = {name: clean.index(normalize_header(name)) for name in required}
-        declared_columns = [index for index, name in enumerate(clean) if name in {"declared student id", "your student number (sxxxxxxxx)"}]
+        declared_columns = [index for index, name in enumerate(clean) if name in {"declared student id", "student id", "student number", "your student number (sxxxxxxxx)"}]
+        names = [i for i, name in enumerate(clean) if name in {"name", "display name", "full name"}]
+        if len(declared_columns) > 1:
+            raise ValueError("Multiple student ID columns. Provide one declared student identifier.")
         results = []
         for row_number, values in enumerate(rows, 2):
             if not any(value is not None for value in values):
                 continue
             def value_at(index):
                 return values[index] if index < len(values) else None
-            started = parse_timestamp(value_at(positions["Start time"]), "Start time", row_number, book.epoch)
-            student_id, completed = "", None
+            issues, warnings = [], []
+            started = completed = None
+            for field in ("Start time", "Completion time"):
+                try:
+                    timestamp = parse_timestamp(value_at(positions[field]), field, row_number, book.epoch)
+                    if field == "Start time":
+                        started = timestamp
+                    else:
+                        completed = timestamp
+                except ValueError as error:
+                    issues.append(str(error))
+            if started and completed:
+                if started.date() != completed.date():
+                    issues.append("Start and completion dates differ (possible midnight crossing)")
+                elif completed < started:
+                    issues.append("Completion time precedes Start time")
+            email = value_at(positions["Email"])
+            student_id = declared_id = unverified_id = ""
             try:
-                completed = parse_timestamp(value_at(positions["Completion time"]), "Completion time", row_number, book.epoch)
-                try:
-                    student_id = email_id(value_at(positions["Email"]))
-                except ValueError:
-                    raise ValueError(f"Forms row {row_number}: invalid institutional student email. Fix the input; no responses were silently discarded.") from None
-                if started.date() != completed.date() or completed < started:
-                    raise ValueError(f"Forms row {row_number}: start/completion dates differ or timestamps are reversed. Review this response explicitly.")
+                student_id = email_id(email)
             except ValueError as error:
-                if strict:
-                    raise
-                results.append(Response(student_id, started, completed, row_number, str(error)))
-                continue
-            warnings = []
-            if len(declared_columns) == 1 and value_at(declared_columns[0]) not in {None, ""}:
+                issues.append(str(error))
+                if isinstance(email, str) and email.count("@") == 1:
+                    local = email.strip().split("@")[0]
+                    if re.fullmatch(r"[Ss]?[0-9]+", local):
+                        unverified_id = normalize_id(local)
+            declared = value_at(declared_columns[0]) if declared_columns else None
+            if declared not in {None, ""}:
                 try:
-                    declared = normalize_id(value_at(declared_columns[0]))
-                    if declared != student_id:
-                        warnings.append(f"Forms row {row_number}: declared student ID differs from institutional email; email ID retained.")
+                    declared_id = normalize_id(declared)
+                    if student_id and declared_id != student_id:
+                        issues.append("Conflicting identifiers: email and declared student ID differ")
                 except ValueError:
-                    warnings.append(f"Forms row {row_number}: declared student ID is invalid; institutional email ID retained.")
-            results.append(Response(student_id, started, completed, row_number, warnings=tuple(warnings)))
+                    warnings.append(f"Forms row {row_number}: invalid declared student ID")
+            if issues and strict:
+                raise ValueError(f"Forms row {row_number}: " + ". ".join(issues))
+            name = value_at(names[0]) if len(names) == 1 else None
+            results.append(Response(student_id, started, completed, row_number, ". ".join(issues),
+                                    tuple(warnings), str(email or ""), str(name or ""),
+                                    str(declared) if declared is not None else "", declared_id, unverified_id))
         if not results and strict:
             raise ValueError("The Forms workbook contains no responses. An empty or unreadable file is not evidence of absence.")
         return results
@@ -152,7 +170,13 @@ def read_template(path: Path) -> Template:
             datetime(2000, m, d)
             key = f"{d}/{m}"
         else:
-            raise ValueError("Template dates must be D/M, DD/MM, or Excel date cells.")
+            try:
+                text = str(cell.value).strip()
+                day = datetime.strptime(text, "%Y-%m-%d" if "-" in text else "%d/%m/%Y")
+            except ValueError:
+                raise ValueError("Template dates must be D/M, D/M/YYYY, YYYY-MM-DD, or Excel date cells.") from None
+            key = f"{day.day}/{day.month}"
+            years[key] = day.year
         if key in dates:
             raise ValueError("Duplicate day/month columns are ambiguous; use separate templates.")
         dates[key] = (col, col + 1)
@@ -166,6 +190,8 @@ def read_template(path: Path) -> Template:
                 raise ValueError(f"Template row {row+1}: data without a student ID; unsupported footer or incomplete student.")
             continue
         try:
+            if sheet.cell_type(row, 0) not in {xlrd.XL_CELL_TEXT, xlrd.XL_CELL_NUMBER}:
+                raise ValueError
             student_id = normalize_id(value)
         except ValueError:
             raise ValueError(f"Template row {row+1}: invalid student ID.") from None

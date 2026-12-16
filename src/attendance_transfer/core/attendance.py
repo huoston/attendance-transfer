@@ -1,16 +1,16 @@
 """Legacy-compatible calculations, identification, and review history."""
 
-import copy
+from copy import copy
 import re
 from datetime import datetime
 
-from .models import AnalysisContext, ClassConfig, Decision, Response, ReviewRow, Template
-from .eligibility import date_evidence, existing_decision, response_issue
-from .minutes import normalize_minutes
+from .models import AnalysisContext, ClassConfig, Decision, Resolution, Response, ReviewRow, Template
+from .eligibility import analyze_responses, existing_decision
+from .minutes import has_existing_record, normalize_minutes
 
 
 def normalize_id(value: object) -> str:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or (isinstance(value, (int, float)) and abs(value) >= 10**15):
         raise ValueError("Invalid student ID.")
     if isinstance(value, float):
         if not value.is_integer() or abs(value) > 2**53:
@@ -19,13 +19,24 @@ def normalize_id(value: object) -> str:
     text = str(value).strip()
     if not re.fullmatch(r"[Ss]?[0-9]+", text):
         raise ValueError("Student ID must contain digits with an optional S prefix.")
-    return str(int(text.lstrip("Ss")))
+    return text.lstrip("Ss")
+
+
+STUDENT_DOMAINS = frozenset({"rmit.edu.vn", "student.rmit.edu.au"})
 
 
 def email_id(value: object) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"[Ss]?[0-9]+@rmit\.edu\.vn", value.strip(), re.I):
-        raise ValueError("Expected a student email at rmit.edu.vn.")
-    return normalize_id(value.strip().split("@")[0])
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise ValueError("Missing email")
+    if not isinstance(value, str) or not re.fullmatch(r"[^@\s]+@[^@\s]+", value.strip()):
+        raise ValueError("Invalid email")
+    local, domain = value.strip().split("@")
+    if not domain.isascii() or domain.lower() not in STUDENT_DOMAINS:
+        raise ValueError("Unrecognized student domain")
+    try:
+        return normalize_id(local)
+    except ValueError:
+        raise ValueError("Missing or invalid student identifier in email") from None
 
 
 def calculate(completed: datetime | None, config: ClassConfig) -> Decision:
@@ -40,35 +51,28 @@ def calculate(completed: datetime | None, config: ClassConfig) -> Decision:
     return Decision("Late", config.duration - int(elapsed))
 
 
-def build_review(template: Template, responses: list[Response], configs: dict[str, ClassConfig]) -> tuple[list[ReviewRow], list[Response]]:
+def build_review(template: Template, responses: list[Response], configs: dict[str, ClassConfig], resolutions: tuple[Resolution, ...] = ()) -> tuple[list[ReviewRow], list[Response]]:
     if set(configs) != set(template.dates):
         raise ValueError("Provide class settings for every template date.")
-    context = AnalysisContext(template.sha256, tuple(responses), tuple(configs.items()), tuple(template.years.items()))
-    evidence = date_evidence(template, responses)
-    indexed: dict[tuple[str, str], list[Response]] = {}
-    known = {student.student_id for student in template.students}
-    unmatched = []
-    for response in responses:
-        if response_issue(response) or response.student_id not in known or response.day not in template.dates:
-            unmatched.append(response)
-        else:
-            indexed.setdefault((response.student_id, response.day), []).append(response)
+    context = AnalysisContext(template.sha256, tuple(responses), tuple(configs.items()), tuple(template.years.items()), resolutions)
+    evidence, indexed, unmatched = analyze_responses(template, responses, resolutions)
     rows = []
     for day in template.dates:
         config = configs[day]
         for student in template.students:
             found = indexed.get((student.student_id, day), [])
-            automatic = calculate(found[-1].completed if found else None, config) if evidence[day].automatic_allowed else None
+            automatic = calculate(found[-1].completed if found else None, config) if evidence[day].can_calculate(student.student_id) else None
             old = template.existing[(student.student_id, day)]
             final, source, warnings = automatic, "Automatic", []
             if automatic is None:
                 source = "Undecided"
-                warnings.append("Automatic attendance disabled for this date; manual review required")
-            warnings.extend(evidence[day].issues)
+                if student.student_id in evidence[day].pending_ids:
+                    warnings.append("Check pending response or exclusion")
             if len(found) > 1:
                 warnings.append(f"{len(found)} responses; last file row selected; {len(found)-1} discarded")
             warnings.extend(dict.fromkeys(warning for response in found for warning in response.warnings))
             row = ReviewRow(student, day, config, found, automatic, old, final, source, warnings, analysis=context)
+            row.pending_response = student.student_id in evidence[day].pending_ids
             if old[0] not in {"", "--"}:
                 preserved = existing_decision(row)
                 if preserved is not None:
@@ -95,13 +99,27 @@ class ReviewSession:
         self.undo_stack: list[dict] = []
         self.redo_stack: list[dict] = []
 
+    @property
+    def context(self):
+        return next(iter(self.rows.values())).analysis
+
+    def resolve(self, template: Template, number: int, student_id: str | None, reason: str = ""):
+        context = self.context
+        actions = {action.row: action for action in context.resolutions}
+        if student_id is None:
+            actions.pop(number)
+        else:
+            actions[number] = Resolution(number, student_id, reason, datetime.now().astimezone().isoformat(timespec="seconds"))
+        rows, _ = build_review(template, context.responses, dict(context.configs), tuple(actions.values()))
+        self.merge_recalculation(rows)
+
     def _checkpoint(self):
-        self.undo_stack.append(copy.deepcopy(self.rows))
+        self.undo_stack.append({key: copy(row) for key, row in self.rows.items()})
         self.redo_stack.clear()
 
     @property
     def has_manual_work(self) -> bool:
-        return any(row.manual or row.manual_review for row in self.rows.values())
+        return bool(self.rows and self.context and self.context.resolutions) or any(row.manual or row.manual_review or row.changed_at for row in self.rows.values())
 
     def enable_manual_date(self, day: str):
         selected = [row for row in self.rows.values() if row.day == day]
@@ -116,12 +134,15 @@ class ReviewSession:
         for row in self.rows.values():
             if row.day == day:
                 row.manual_review = False
-                self._restore_default(row)
+                self._restore_default(row, preserve=True)
 
     @staticmethod
-    def _restore_default(row: ReviewRow):
+    def _restore_default(row: ReviewRow, preserve=False):
         row.final = row.automatic if row.automatic is not None else existing_decision(row)
         row.source = "Automatic" if row.automatic is not None else ("Existing" if row.final else "Undecided")
+        if preserve and has_existing_record(*row.existing):
+            row.final = existing_decision(row)
+            row.source = "Existing" if row.final else "Unresolved"
         row.reason, row.changed_at, row.selected_response = "", "", -1
 
     def edit(self, key: tuple[str, str], decision: Decision, reason: str = ""):
@@ -139,7 +160,8 @@ class ReviewSession:
             raise ValueError(f"{row.day}: choose Review manually before selecting a response.")
         if not 0 <= index < len(row.responses):
             raise ValueError("Choose a valid Forms response.")
-        years = {response.started.year for response in row.analysis.responses if response.day == row.day}
+        excluded = {a.row for a in row.analysis.resolutions if not a.student_id}
+        years = {r.started.year for r in row.analysis.responses if r.day == row.day and r.row not in excluded}
         expected_year = dict(row.analysis.template_years).get(row.day)
         if len(years) > 1 or (expected_year is not None and row.responses[index].started.year != expected_year):
             raise ValueError("Resolve ambiguous or mismatched years in Forms before selecting a recorded response. You may still enter an explicit manual decision.")
@@ -153,21 +175,23 @@ class ReviewSession:
         self._checkpoint()
         row = self.rows[key]
         self._restore_default(row)
+        if row.replacing_existing:
+            row.changed_at = datetime.now().astimezone().isoformat(timespec="seconds")
 
     def reset_all(self):
         self._checkpoint()
         for row in self.rows.values():
-            if row.manual:
-                self._restore_default(row)
+            if row.manual or row.changed_at:
+                self._restore_default(row, preserve=True)
 
     def undo(self):
         if self.undo_stack:
-            self.redo_stack.append(copy.deepcopy(self.rows))
+            self.redo_stack.append({key: copy(row) for key, row in self.rows.items()})
             self.rows = self.undo_stack.pop()
 
     def redo(self):
         if self.redo_stack:
-            self.undo_stack.append(copy.deepcopy(self.rows))
+            self.undo_stack.append({key: copy(row) for key, row in self.rows.items()})
             self.rows = self.redo_stack.pop()
 
     def merge_recalculation(self, rows: list[ReviewRow]):
@@ -189,6 +213,9 @@ class ReviewSession:
         for key, old in self.rows.items():
             if old.manual_review and key in fresh:
                 fresh[key].manual_review = True
+            if old.source == "Automatic" and old.changed_at and old.automatic == fresh[key].automatic:
+                self._restore_default(fresh[key])
+                fresh[key].changed_at = old.changed_at
             if old.manual:
                 row = fresh[key]
                 row.final, row.source, row.reason, row.changed_at = old.final, old.source, old.reason, old.changed_at
@@ -197,12 +224,16 @@ class ReviewSession:
 
     def totals(self, days: set[str]) -> dict[str, int]:
         rows = [row for row in self.rows.values() if row.day in days]
+        resolved = {a.row for a in self.context.resolutions}
+        issues = sum(bool(r.issue and r.row not in resolved and (not r.started or r.possible_days & days))
+                     for r in self.context.responses) if days else 0
         return {
             "Total Students": len({row.student.student_id for row in rows}),
             "Present": sum(bool(row.final and row.final.status == "Present") for row in rows),
             "Late": sum(bool(row.final and row.final.status == "Late") for row in rows),
             "Absent": sum(bool(row.final and row.final.status == "Absent") for row in rows),
             "Total Y": sum(bool(row.final and row.final.code == "Y") for row in rows),
-            "Manual Changes": sum(row.manual for row in rows),
-            "Warnings": sum(bool(row.warnings or row.final is None) for row in rows),
+            "Manual Changes": sum(bool(row.changed_at) for row in rows),
+            "Warnings": issues + sum(len(row.warnings) - int(row.pending_response) for row in rows),
+            "Unresolved": sum(row.final is None for row in rows),
         }
