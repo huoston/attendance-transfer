@@ -1,9 +1,4 @@
-"""Size-preserving BIFF8 patches. Unsupported cell encodings fail closed.
-
-No workbook reconstruction, SST rewriting, or format conversion occurs. All
-record offsets, formula tokens, styles, drawings, and other streams stay intact.
-"""
-
+"""BIFF8 fixed-length edits and guarded expansion of indexed paired blanks."""
 import struct
 from pathlib import Path
 
@@ -63,6 +58,13 @@ def cell_records(data: bytes) -> dict[tuple[int, int], tuple[int, int, bytes, in
 
 def patch_stream(original: bytes, changes: dict[tuple[int, int], str | int]) -> tuple[bytes, list[tuple[int, int]]]:
     cells = cell_records(original)
+    if any(key in cells and cells[key][1] == 0xBE for key in changes):
+        from .paired import expand
+        pairs = {key: value for key, value in changes.items()
+                 if key in cells and cells[key][1] == 0xBE}
+        fixed = {key: value for key, value in changes.items() if key not in pairs}
+        base, _ = patch_stream(original, fixed) if fixed else (original, [])
+        return expand(base, cells, pairs, records)
     patched = bytearray(original)
     ranges = []
     for key, value in changes.items():
@@ -112,13 +114,16 @@ def verify_stream(original: bytes, output: bytes, changes: dict) -> None:
 
 def preflight_template(template) -> dict[str, tuple[str, ...]]:
     """Check target encodings without writing or reconstructing the workbook."""
-    _, data = workbook_stream(template.path)
+    stream_name, data = workbook_stream(template.path)
     result = {}
     for day, columns in template.dates.items():
         errors = []
         samples = {(student.row, column): sample for student in template.students for column, sample in zip(columns, ("Y", 1))}
         try:
-            patch_stream(data, samples)
+            probe, _ = patch_stream(data, samples)
+            if len(probe) != len(data):
+                from .paired import container_bytes
+                container_bytes(template.path.read_bytes(), stream_name, probe)
         except ValueError as error:
             errors.append(str(error))
         result[day] = tuple(errors)

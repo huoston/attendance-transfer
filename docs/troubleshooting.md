@@ -58,7 +58,7 @@ Forms `.xlsx` and the documented myTimetable BIFF8 `.xls` structure. The first w
 
 ## Why are some workbook structures rejected?
 
-The writer edits supported existing records without rebuilding the workbook. Empty BLANK/MULBLANK targets, target formulas, signed/encrypted files, and unsupported encodings lack the current preservation guarantee. Unsafe writing is blocked. Do not modify an official template just to bypass this safeguard.
+The writer edits supported existing records without rebuilding the workbook. Unsupported blank targets, target formulas, signed/encrypted files, and unsupported encodings lack the current preservation guarantee. Unsafe writing is blocked. Do not modify an official template just to bypass this safeguard.
 
 ## Why is export disabled after a change?
 

@@ -1,9 +1,8 @@
 """Validate a private copy and publish exclusively to a new filename."""
 
 import csv
-import io
+from .paired import container_bytes
 import os
-import shutil
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -78,10 +77,7 @@ def validate_output(template: Path, output: Path, changes: dict) -> dict:
                 checked += 1
     # Recreate the exact expected compound file to detect changes to headers,
     # storage metadata, slack bytes, or streams outside the authorized patch.
-    expected_file = io.BytesIO(template.read_bytes())
-    with olefile.OleFileIO(expected_file, write_mode=True) as expected_ole:
-        expected_ole.write_stream(name, after_stream)
-    if expected_file.getvalue() != output.read_bytes():
+    if container_bytes(template.read_bytes(),name,after_stream) != output.read_bytes():
         raise ValueError("Unauthorized compound-file byte changes.")
     return {"biff_version": 80, "checked_cells": checked, "changed_cells": len(changes), "non_target_bytes_preserved": True, "sha256": sha256(output)}
 
@@ -107,9 +103,7 @@ def export_attendance(template: Template, rows: list[ReviewRow], days: set[str],
     temporary = Path(temporary_name)
     published = None
     try:
-        shutil.copyfile(template.path, temporary)
-        with olefile.OleFileIO(temporary, write_mode=True) as book:
-            book.write_stream(stream_name, modified)
+        temporary.write_bytes(container_bytes(template.path.read_bytes(),stream_name,modified))
         validation = validate_output(template.path, temporary, changes)
         if sha256(template.path) != template.sha256 or sha256(forms_path) != forms_hash:
             raise ValueError("An input changed during export; no output was published.")
