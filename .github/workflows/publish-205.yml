@@ -1,0 +1,52 @@
+name: Publish Attendance Transfer 2.0.5
+on:
+  push:
+    branches: [release/publish-2.0.5]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'huoston/attendance-transfer' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: huoston/attendance-transfer
+      SOURCE: c42b752f13e782d154b61cca244394cc80d714c7
+    steps:
+      - name: Verify post-merge builds and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/actions/runs/49785449876" --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          test "$(gh api "$api/releases/latest" --jq .tag_name)" = v2.0.4
+          mkdir packages
+          gh api "$api/actions/artifacts/16994285617/zip" > artifact.zip
+          echo 'e2a164d39213ca44a086359447bc5ff79f2d042b15231203045b98b8a65aee8e  artifact.zip' | sha256sum -c -
+          unzip -p artifact.zip build-platform.json | jq -e --arg commit "$SOURCE" '.git_commit == $commit and .version == "2.0.5"'
+          unzip -p artifact.zip AttendanceTransfer-2.0.5-Windows-x64.zip > packages/AttendanceTransfer-2.0.5-Windows-x64.zip
+          unzip -p artifact.zip SHA256SUMS.txt | tr -d '\r' > expected
+          (cd packages && sha256sum -c ../expected)
+          unzip -tq packages/AttendanceTransfer-2.0.5-Windows-x64.zip
+          gh api "$api/actions/artifacts/16993600339/zip" > artifact.zip
+          echo '01d9e6e3e5cad930e3566c4382d007556798d27c58b828082e5c347505f9ef0e  artifact.zip' | sha256sum -c -
+          unzip -p artifact.zip build-platform.json | jq -e --arg commit "$SOURCE" '.git_commit == $commit and .version == "2.0.5"'
+          unzip -p artifact.zip AttendanceTransfer-2.0.5-macOS-arm64.zip > packages/AttendanceTransfer-2.0.5-macOS-arm64.zip
+          unzip -p artifact.zip SHA256SUMS.txt | tr -d '\r' > expected
+          (cd packages && sha256sum -c ../expected)
+          unzip -tq packages/AttendanceTransfer-2.0.5-macOS-arm64.zip
+          cd packages
+          sha256sum *.zip > SHA256SUMS.txt
+          obj=$(gh api --method POST "$api/git/tags" -f tag=v2.0.5 -f message='Attendance Transfer 2.0.5' -f object="$SOURCE" -f type=commit --jq .sha)
+          gh api --method POST "$api/git/refs" -f ref=refs/tags/v2.0.5 -f sha="$obj" --silent
+          gh release create v2.0.5 --verify-tag --target "$SOURCE" --draft --title 'Attendance Transfer 2.0.5' --notes 'This release fixes Excel export for supported myTimetable templates that store blank Code and Minutes cells together in indexed BIFF8 worksheets. It preserves cell styles and previous attendance records and checks the result before saving. Other unsupported layouts remain blocked.
+
+          Download the ZIP for Windows x64 or macOS Apple Silicon. Extract the full archive before opening the app. No Python installation is required. The Windows build is unsigned. The macOS build is ad-hoc signed and has no Apple notarization.
+
+          [Installation guide](https://github.com/huoston/attendance-transfer/blob/main/docs/installation.md) · [Workbook support](https://github.com/huoston/attendance-transfer/blob/main/docs/excel-compatibility.md)' *.zip SHA256SUMS.txt
+          test "$(gh release view v2.0.5 --json assets --jq '.assets|length')" = 3
+          gh release download v2.0.5 -D verify
+          (cd verify && sha256sum -c ../SHA256SUMS.txt && cmp SHA256SUMS.txt ../SHA256SUMS.txt)
+          gh release edit v2.0.5 --draft=false --latest
