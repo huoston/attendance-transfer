@@ -8,14 +8,14 @@ Attendance Transfer is a standalone desktop application for transferring attenda
 
 ## Download
 
-Download [Attendance Transfer 2.0.4](https://github.com/huoston/attendance-transfer/releases/tag/v2.0.4) for your computer.
+Download [Attendance Transfer 2.0.5](https://github.com/huoston/attendance-transfer/releases/tag/v2.0.5) for your computer.
 
 | Platform | Architecture | Download |
 |---|---|---|
-| Windows 10 and 11 | x64 | [Download for Windows](https://github.com/huoston/attendance-transfer/releases/download/v2.0.4/AttendanceTransfer-2.0.4-Windows-x64.zip) |
-| macOS 15 or later | Apple Silicon | [Download for macOS](https://github.com/huoston/attendance-transfer/releases/download/v2.0.4/AttendanceTransfer-2.0.4-macOS-arm64.zip) |
+| Windows 10 and 11 | x64 | [Download for Windows](https://github.com/huoston/attendance-transfer/releases/download/v2.0.5/AttendanceTransfer-2.0.5-Windows-x64.zip) |
+| macOS 15 or later | Apple Silicon | [Download for macOS](https://github.com/huoston/attendance-transfer/releases/download/v2.0.5/AttendanceTransfer-2.0.5-macOS-arm64.zip) |
 
-[View all releases](https://github.com/huoston/attendance-transfer/releases) · [Verify download integrity](https://github.com/huoston/attendance-transfer/releases/download/v2.0.4/SHA256SUMS.txt)
+[View all releases](https://github.com/huoston/attendance-transfer/releases) · [Verify download integrity](https://github.com/huoston/attendance-transfer/releases/download/v2.0.5/SHA256SUMS.txt)
 
 No separate installation of Python or Microsoft Excel is required. Windows 10/11 x64 are supported targets; execution was validated on Windows 11 and a native Windows CI runner. The macOS bundle was validated on a native macOS 15 ARM64 runner. Physical Mac testing and institutional import approval remain pending. Intel Macs and older macOS versions are not supported by this release.
 
@@ -124,7 +124,7 @@ Attendance records may contain personal information. Store workbooks and optiona
 
 Forms input must be a genuine `.xlsx` workbook with unique **Email**, **Start time**, and **Completion time** headers. Student identification checks the numeric ID at `rmit.edu.vn` or `student.rmit.edu.au` against the roster. See [identity rules](docs/workbook-compatibility.md). myTimetable input must be genuine BIFF8 `.xls` with the documented attendance layout.
 
-Version 2.0.4 reads Forms worksheets with incorrect dimension metadata and recognizes integral minutes stored as numeric text. Equivalent existing text cells remain unchanged. Unsupported structures are rejected to protect data; empty BIFF8 attendance cells and certain record encodings cannot be rewritten safely. Renaming another format to `.xls` does not make it compatible.
+Version 2.0.5 supports paired blank Code and Minutes cells in qualifying indexed BIFF8 templates. It also reads Forms worksheets with incorrect dimension metadata and recognizes integral minutes stored as numeric text. Equivalent existing text cells remain unchanged. See [Excel compatibility](docs/excel-compatibility.md) for supported layouts. Renaming another format to `.xls` does not make it compatible.
 
 See [workbook compatibility](docs/workbook-compatibility.md) and [Excel safeguards](docs/excel-compatibility.md). Institutional import acceptance is not certified.
 
